@@ -1,0 +1,10 @@
+[project]
+name = "nexus-voice"
+version = "0.1.0"
+description = "Nexus OS — Real-Time Voice Agent Runtime"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.10.0",
+    "websockets>=14.0",
+    "httpx>=0.28.0",
+]

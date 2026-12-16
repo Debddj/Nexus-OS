@@ -1,20 +1,42 @@
 # Nexus OS
 
-Personal Agentic AI Operating System — a full-stack monorepo combining a Next.js workspace interface, a FastAPI + LangGraph/LiteLLM backend, and a Dockerized multi-database infrastructure stack.
+Personal Agentic AI Operating System — a full-stack monorepo combining a Next.js workspace interface, FastAPI backend, LangGraph worker runtime, real-time voice agent, shared Python packages, and a Dockerized infrastructure stack.
 
-## Architecture
+## Repository Structure
 
-This repository is managed as a **Turborepo** + **pnpm** workspace:
+Managed as a **Turborepo** + **pnpm** workspace:
 
 ```text
 Nexus OS/
 ├── apps/
-│   ├── web/                  # Next.js 15 (React 19, TypeScript, Tailwind CSS v4)
-│   └── api/                  # FastAPI backend (Python >=3.11)
+│   ├── web/                  # Next.js 15 (app, components, features, hooks, services)
+│   ├── api/                  # FastAPI backend (routers, auth, database, services, schemas, main.py)
+│   ├── worker/               # Agentic worker runtime (orchestration, graphs, agents, execution, workflows)
+│   └── voice/                # Real-time voice agent (sessions, stt, tts, interruption, agent.py)
+├── packages/                 # Shared domain packages
+│   ├── agent_registry/
+│   ├── model_registry/
+│   ├── memory/
+│   ├── tools/
+│   ├── mcp/
+│   ├── sandbox/
+│   ├── media/
+│   ├── provider_adapters/
+│   ├── contracts/
+│   └── evaluations/
 ├── infrastructure/
-│   └── docker/
-│       ├── docker-compose.yml
-│       └── litellm/config.yaml
+│   ├── docker/               # Docker Compose stack
+│   ├── database/             # Database migrations and init scripts
+│   ├── litellm/              # LiteLLM proxy configuration (config.yaml)
+│   ├── monitoring/           # Observability and alerting configs
+│   └── deployment/           # Deployment manifests
+├── workspaces/
+│   └── projects/             # User workspace projects
+├── storage/
+│   ├── assets/               # Media and static assets
+│   ├── documents/            # Ingested documents
+│   └── exports/              # Generated exports
+├── tests/                    # Cross-workspace tests
 ├── .env.example
 ├── package.json
 ├── pnpm-workspace.yaml
@@ -25,23 +47,22 @@ Nexus OS/
 - **Framework:** Next.js 15 (`--turbopack`), React 19, TypeScript, Tailwind CSS v4, Zustand
 - **UI & Visualization:** React Three Fiber / Three.js (`brain-scene`), React Flow (`@xyflow/react`), Recharts, Framer Motion, `cmdk` command palette, Lucide icons
 - **Developer Tools:** Monaco Editor, xterm.js (`@xterm/xterm`)
-- **Dashboard Views:** `home`, `chat`, `agents`, `models`, `memory`, `knowledge`, `projects`, `editor`, `terminal`, `automations`, `mcp`, `notes`, `search`, `dashboards`, `settings`
+- **Structure:** `app/` (15 dashboard views + boot screen), `components/`, `features/`, `hooks/`, `services/` (REST API & WebSocket clients), `lib/`, `stores/`, `types/`
 
 ### Backend (`apps/api`)
 - **Framework:** FastAPI (`0.1.0`), Uvicorn, Pydantic Settings
-- **AI & Orchestration:** LiteLLM, LangGraph, LangChain, OpenAI & Anthropic SDKs, Sentence Transformers, Celery
-- **Data & Memory:** SQLAlchemy (asyncpg) + Alembic, Redis, Neo4j, Qdrant
+- **Structure:** `routers/`, `auth/`, `database/`, `services/`, `schemas/`, `config.py`, `main.py`
 - **API Routers (`/api/v1`):** `chat`, `models`, `agents`, `memory`, `knowledge`, `projects`, `terminal`, `automations`, `mcp`, `notes`, `search`, `dashboards`, `settings`
 - **Docs & Health:** `/api/docs`, `/api/redoc`, `/health`
 
-### Infrastructure (`infrastructure/docker`)
-`docker-compose.yml` provisions the local development backing services:
+### Infrastructure (`infrastructure/`)
+`infrastructure/docker/docker-compose.yml` provisions local backing services:
 - **PostgreSQL 16** (`5432`)
 - **Redis 7** (`6379`)
 - **Neo4j 5 Community** with APOC (`7474`, `7687`)
 - **Qdrant** (`6333`, `6334`)
 - **RabbitMQ 3** with Management UI (`5672`, `15672`)
-- **LiteLLM Proxy** (`4000`) configured via `infrastructure/docker/litellm/config.yaml`
+- **LiteLLM Proxy** (`4000`) configured via `infrastructure/litellm/config.yaml`
 - **Ollama** (`11434`) for local model inference
 
 ## Prerequisites
@@ -58,8 +79,6 @@ Nexus OS/
    ```bash
    cp .env.example .env
    ```
-
-   Update `.env` with your API keys (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`) and secret values as needed.
 
 2. **Start backing infrastructure:**
 
@@ -92,8 +111,14 @@ Nexus OS/
 
      ```bash
      cd apps/api
-     uvicorn app.main:app --reload --port 8000
+     uvicorn main:app --reload --port 8000
      ```
+
+5. **Run tests:**
+
+   ```bash
+   pytest
+   ```
 
 ## Workspace Scripts
 

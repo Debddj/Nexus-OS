@@ -9,8 +9,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import settings
-from app.routers import (
+from config import settings
+from routers import (
     chat,
     models,
     agents,
@@ -77,14 +77,14 @@ app.include_router(dashboards.router, prefix=f"{API_PREFIX}/dashboards", tags=["
 app.include_router(settings_router.router, prefix=f"{API_PREFIX}/settings", tags=["Settings"])
 
 
+from schemas import HealthResponse
+from services import get_health_payload
+
+
 # ── Health Check ──────────────────────────────────────────────
-@app.get("/health")
+@app.get("/health", response_model=HealthResponse)
 async def health_check():
-    return {
-        "status": "healthy",
-        "version": "0.1.0",
-        "service": "nexus-os-api",
-    }
+    return get_health_payload()
 
 
 @app.get("/")

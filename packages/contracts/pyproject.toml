@@ -1,0 +1,8 @@
+[project]
+name = "nexus-contracts"
+version = "0.1.0"
+description = "Shared Pydantic v2 cross-service contracts and event schemas for Nexus OS"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.10.0",
+]

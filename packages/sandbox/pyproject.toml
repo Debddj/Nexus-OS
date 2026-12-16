@@ -1,0 +1,5 @@
+[project]
+name = "nexus-sandbox"
+version = "0.1.0"
+description = "Isolated execution sandbox abstractions for Nexus OS"
+requires-python = ">=3.11"

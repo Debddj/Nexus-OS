@@ -1,0 +1,5 @@
+[project]
+name = "nexus-mcp"
+version = "0.1.0"
+description = "Shared MCP client and server configuration utilities for Nexus OS"
+requires-python = ">=3.11"

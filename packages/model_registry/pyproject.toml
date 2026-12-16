@@ -1,0 +1,5 @@
+[project]
+name = "nexus-model-registry"
+version = "0.1.0"
+description = "Shared model configuration registry for Nexus OS"
+requires-python = ">=3.11"

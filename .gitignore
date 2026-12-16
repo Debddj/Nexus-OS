@@ -31,8 +31,12 @@ next-env.d.ts
 .DS_Store
 Thumbs.db
 
-# Docker
+# Docker & Runtime Data
 infrastructure/docker/data/
+workspaces/projects/*
+!workspaces/projects/.gitkeep
+storage/*/*
+!storage/*/.gitkeep
 
 # Testing
 coverage/

@@ -1,0 +1,5 @@
+[project]
+name = "nexus-evaluations"
+version = "0.1.0"
+description = "Evaluation harnesses and benchmarks for Nexus OS"
+requires-python = ">=3.11"
