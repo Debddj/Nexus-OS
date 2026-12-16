@@ -4,7 +4,7 @@ Nexus OS uses a polyglot persistence layout matching each subsystem's access pat
 
 | Store | Role | Source of Truth |
 | --- | --- | --- |
-| **PostgreSQL 16** | System of record for workspaces, tasks, conversations, agent runs, model usage, policies, and audit logs | [schema.sql](file:///c:/Users/debnil/projects/Nexus%20OS/infrastructure/database/schema.sql) |
+| **PostgreSQL 16** | System of record for workspaces, tasks, conversations, agent runs, model usage, policies, and audit logs | [schema.sql](../../infrastructure/database/schema.sql) |
 | **Qdrant** | Semantic vector search over memories, ingested documents, and code chunks | Collections `nexus_memories`, `nexus_documents`, `nexus_code` |
 | **Neo4j 5 (APOC)** | Multi-hop knowledge graph linking projects, concepts, files, agents, notes, and tasks | Labels `Workspace`, `Project`, `Concept`, `File`, `Agent`, `Note`, `Task` |
 | **Redis 7** | Short-term working memory, WebSocket pub/sub channels, LiteLLM response cache, Celery result backend | Prefix `nexus:<subsystem>:<entity>:<id>` |
@@ -13,7 +13,7 @@ Nexus OS uses a polyglot persistence layout matching each subsystem's access pat
 
 ## 1. Relational Schema (PostgreSQL)
 
-The full DDL is defined in [schema.sql](file:///c:/Users/debnil/projects/Nexus%20OS/infrastructure/database/schema.sql):
+The full DDL is defined in [schema.sql](../../infrastructure/database/schema.sql):
 
 - **Core Organization:** `workspaces`, `projects`, `tasks` (supports hierarchical `parent_task_id` and JSONB input/output contracts).
 - **Dialogue:** `conversations`, `messages` (stores tool calls, tool results, token usage, latency).
