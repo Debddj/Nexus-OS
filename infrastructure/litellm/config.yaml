@@ -76,6 +76,49 @@ litellm_settings:
     host: redis
     port: 6379
 
+router_settings:
+  routing_strategy: latency-based-routing
+  num_retries: 2
+  timeout: 60
+  cooldown_time: 60
+  allowed_fails: 2
+  enable_pre_call_checks: true
+  fallbacks:
+    - gpt-4o:
+        - claude-sonnet-4
+        - gpt-4o-mini
+        - llama3.2
+    - gpt-4o-mini:
+        - claude-haiku-3.5
+        - llama3.2
+    - o3:
+        - o3-mini
+        - claude-opus-4
+        - deepseek-r1
+    - o3-mini:
+        - claude-sonnet-4
+        - deepseek-r1
+    - codex:
+        - gpt-4o
+        - claude-sonnet-4
+        - qwen2.5-coder
+    - claude-opus-4:
+        - claude-sonnet-4
+        - gpt-4o
+    - claude-sonnet-4:
+        - gpt-4o
+        - claude-haiku-3.5
+        - llama3.2
+    - claude-haiku-3.5:
+        - gpt-4o-mini
+        - llama3.2
+    - qwen2.5-coder:
+        - llama3.2
+        - gpt-4o-mini
+    - deepseek-r1:
+        - o3-mini
+        - claude-sonnet-4
+
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
   database_url: os.environ/DATABASE_URL

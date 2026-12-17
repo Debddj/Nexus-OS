@@ -39,8 +39,15 @@ export function CommandPalette() {
     setCommandPaletteOpen(false)
     if (command.href) {
       router.push(command.href)
+      return
     }
-    // Action handlers will be added as features are built
+    if (command.action === 'new-chat') {
+      router.push('/chat')
+    } else if (command.action === 'new-note') {
+      router.push('/notes')
+    } else if (command.action === 'quick-task') {
+      router.push('/agents')
+    }
   }
 
   return (

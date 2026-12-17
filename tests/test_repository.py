@@ -1,11 +1,12 @@
 """Smoke tests for Nexus OS repository structure, Phase 0 deliverables, API, and contracts."""
 
 from pathlib import Path
-from fastapi.testclient import TestClient
-from pydantic import ValidationError
-import pytest
 
+import pytest
+from fastapi.testclient import TestClient
 from main import app as api_app
+from pydantic import ValidationError
+
 from apps.voice.agent import VoiceAgent
 from apps.voice.stt import TranscriptSegment
 from apps.worker.workflows import WorkflowDefinition
@@ -21,7 +22,6 @@ from packages.contracts import (
     ToolInvocationRequest,
 )
 from packages.model_registry import ModelEntry, ModelRegistry
-
 
 ROOT = Path(__file__).resolve().parent.parent
 

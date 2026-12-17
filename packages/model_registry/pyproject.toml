@@ -1,5 +1,10 @@
 [project]
 name = "nexus-model-registry"
 version = "0.1.0"
-description = "Shared model configuration registry for Nexus OS"
+description = "Model configuration registry, discovery, health monitoring, and intelligent routing for Nexus OS"
 requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.10.0",
+    "httpx>=0.28.0",
+    "pyyaml>=6.0",
+]

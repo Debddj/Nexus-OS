@@ -1,130 +1,96 @@
 # ═══════════════════════════════════════════════════════════════
-# NEXUS OS — Docker Compose (Development)
+# NEXUS OS — Docker Compose (Phase 1 Development)
 # ═══════════════════════════════════════════════════════════════
 
 services:
   # ── PostgreSQL ─────────────────────────────────────────────
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16.8-alpine
     container_name: nexus-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-nexus}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexus_dev_password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-nexus_os}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - nexus_postgres_data:/var/lib/postgresql/data
+    networks:
+      - nexus_dev
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nexus} -d ${POSTGRES_DB:-nexus_os}"]
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 10s
 
   # ── Redis ──────────────────────────────────────────────────
   redis:
-    image: redis:7-alpine
+    image: redis:7.4.2-alpine
     container_name: nexus-redis
     restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
       - nexus_redis_data:/data
+    networks:
+      - nexus_dev
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
 
-  # ── Neo4j (Knowledge Graph) ────────────────────────────────
-  neo4j:
-    image: neo4j:5-community
-    container_name: nexus-neo4j
-    restart: unless-stopped
-    environment:
-      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-nexus_neo4j_dev}
-      NEO4J_PLUGINS: '["apoc"]'
-      NEO4J_server_memory_heap_initial__size: 256m
-      NEO4J_server_memory_heap_max__size: 512m
-    ports:
-      - "${NEO4J_HTTP_PORT:-7474}:7474"
-      - "${NEO4J_BOLT_PORT:-7687}:7687"
-    volumes:
-      - nexus_neo4j_data:/data
-    healthcheck:
-      test: ["CMD", "neo4j", "status"]
-      interval: 15s
-      timeout: 10s
-      retries: 5
-
-  # ── Qdrant (Vector Database) ───────────────────────────────
-  qdrant:
-    image: qdrant/qdrant:latest
-    container_name: nexus-qdrant
-    restart: unless-stopped
-    ports:
-      - "${QDRANT_PORT:-6333}:6333"
-      - "${QDRANT_GRPC_PORT:-6334}:6334"
-    volumes:
-      - nexus_qdrant_data:/qdrant/storage
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:6333/healthz"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  # ── RabbitMQ (Message Queue) ───────────────────────────────
-  rabbitmq:
-    image: rabbitmq:3-management-alpine
-    container_name: nexus-rabbitmq
-    restart: unless-stopped
-    environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-nexus}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-nexus_rabbit_dev}
-    ports:
-      - "${RABBITMQ_PORT:-5672}:5672"
-      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
-    volumes:
-      - nexus_rabbitmq_data:/var/lib/rabbitmq
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "check_running"]
-      interval: 15s
-      timeout: 10s
-      retries: 5
-
   # ── LiteLLM Proxy (Model Router) ──────────────────────────
   litellm:
-    image: ghcr.io/berriai/litellm:main-latest
+    image: ghcr.io/berriai/litellm:v1.113.5
     container_name: nexus-litellm
     restart: unless-stopped
     environment:
-      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-nexus-litellm-master}
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Set LITELLM_MASTER_KEY in .env}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-nexus}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-nexus_os}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      OLLAMA_API_BASE: http://ollama:11434
+      OLLAMA_API_BASE: ${OLLAMA_API_BASE:-http://ollama:11434}
     ports:
-      - "${LITELLM_PORT:-4000}:4000"
+      - "127.0.0.1:${LITELLM_PORT:-4000}:4000"
     volumes:
       - ../litellm/config.yaml:/app/config.yaml
     command: ["--config", "/app/config.yaml", "--port", "4000", "--detailed_debug"]
     depends_on:
-      - ollama
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - nexus_dev
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:4000/health"]
+      test: ["CMD-SHELL", "curl -sf http://localhost:4000/health/liveliness || exit 1"]
       interval: 15s
       timeout: 10s
       retries: 5
+      start_period: 20s
 
-  # ── Ollama (Local Models) ──────────────────────────────────
+  # ── Ollama (Optional Local Models — enable with --profile local-llm) ──
   ollama:
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.40.19
     container_name: nexus-ollama
+    profiles: ["local-llm"]
     restart: unless-stopped
     ports:
-      - "11434:11434"
+      - "127.0.0.1:${OLLAMA_PORT:-11434}:11434"
     volumes:
       - nexus_ollama_data:/root/.ollama
+    networks:
+      - nexus_dev
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
     # GPU support — uncomment if you have NVIDIA GPU + nvidia-container-toolkit
     # deploy:
     #   resources:
@@ -134,10 +100,11 @@ services:
     #           count: all
     #           capabilities: [gpu]
 
+networks:
+  nexus_dev:
+    driver: bridge
+
 volumes:
   nexus_postgres_data:
   nexus_redis_data:
-  nexus_neo4j_data:
-  nexus_qdrant_data:
-  nexus_rabbitmq_data:
   nexus_ollama_data:

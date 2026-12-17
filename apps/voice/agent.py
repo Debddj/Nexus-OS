@@ -1,8 +1,8 @@
 """Nexus OS — Voice Agent Entry Point."""
 
+from .interruption import InterruptionSignal
 from .sessions import VoiceSession
 from .stt import TranscriptSegment
-from .interruption import InterruptionSignal
 
 
 class VoiceAgent:

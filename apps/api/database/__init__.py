@@ -1,5 +1,60 @@
-"""Nexus OS — Database session and connection management."""
+"""Nexus OS — Database session, engine manager, and SQLAlchemy 2.x ORM models."""
 
-from .session import get_db_url
+from .models import (
+    Agent,
+    AgentRun,
+    Approval,
+    Artifact,
+    AuditLog,
+    Base,
+    Budget,
+    Conversation,
+    Execution,
+    JSONType,
+    Message,
+    ModelBenchmark,
+    ModelRecord,
+    ModelUsageLog,
+    PermissionPolicy,
+    Project,
+    Session,
+    Task,
+    TaskDependency,
+    ToolExecution,
+    User,
+    UTCDateTime,
+    UUIDTimestampMixin,
+    utc_now,
+)
+from .session import DatabaseManager, db_manager, get_db, get_db_url
 
-__all__ = ["get_db_url"]
+__all__ = [
+    "Agent",
+    "AgentRun",
+    "Approval",
+    "Artifact",
+    "AuditLog",
+    "Base",
+    "Budget",
+    "Conversation",
+    "DatabaseManager",
+    "Execution",
+    "JSONType",
+    "Message",
+    "ModelBenchmark",
+    "ModelRecord",
+    "ModelUsageLog",
+    "PermissionPolicy",
+    "Project",
+    "Session",
+    "Task",
+    "TaskDependency",
+    "ToolExecution",
+    "UTCDateTime",
+    "UUIDTimestampMixin",
+    "User",
+    "db_manager",
+    "get_db",
+    "get_db_url",
+    "utc_now",
+]
