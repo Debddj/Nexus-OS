@@ -1,4 +1,4 @@
-"""Nexus OS — Central Supervisor Agent coordinating workflow & delegation (Step 4.4)."""
+"""Nexus OS — Central Supervisor Agent backed by dynamic AgentRegistry (Steps 4.4 & 5.1)."""
 
 from __future__ import annotations
 
@@ -13,35 +13,14 @@ from apps.worker.graphs.state import (
     RecoveryStrategy,
 )
 from apps.worker.orchestration.loops import evaluate_execution_outcome
-
-_WORKFLOW_MAP: dict[str, tuple[str, list[str]]] = {
-    IntentCategory.CHAT.value: ("conversational", ["ceo"]),
-    IntentCategory.SOFTWARE_DEVELOPMENT.value: (
-        "software_factory",
-        ["planner", "coder", "reviewer"],
-    ),
-    IntentCategory.DEBUGGING.value: ("debugging_loop", ["debugger", "coder", "reviewer"]),
-    IntentCategory.RESEARCH.value: ("research_brief", ["researcher"]),
-    IntentCategory.CONTENT_GENERATION.value: ("content_pipeline", ["planner", "researcher"]),
-    IntentCategory.AUTOMATION.value: ("automation_setup", ["planner", "terminal-agent"]),
-    IntentCategory.FILE_OPERATION.value: ("workspace_file_ops", ["coder"]),
-    IntentCategory.SYSTEM_CONTROL.value: ("sensitive_system_op", ["terminal-agent"]),
-    IntentCategory.PROJECT_MANAGEMENT.value: ("project_coordination", ["planner"]),
-}
-
-_FALLBACK_AGENT_MAP: dict[str, str] = {
-    "coder": "debugger",
-    "debugger": "coder",
-    "researcher": "planner",
-    "terminal-agent": "coder",
-    "planner": "ceo",
-    "reviewer": "coder",
-    "ceo": "planner",
-}
+from packages.agent_registry import AgentRegistry, build_default_registry
 
 
 class SupervisorAgent:
-    """Coordinates workflows, plans, delegation, evaluation, and escalation (never executes tools)."""
+    """Coordinates workflows, plans, delegation, evaluation, and escalation via AgentRegistry."""
+
+    def __init__(self, *, registry: AgentRegistry | None = None) -> None:
+        self.registry = registry or build_default_registry()
 
     def check_clarification_needed(self, state: NexusState) -> str | None:
         """Detect underspecified requests requiring a human clarification interrupt."""
@@ -52,7 +31,6 @@ class SupervisorAgent:
             return None
 
         lowered = text.lower()
-        # Explicitly vague build/deploy requests lacking target/framework/scope
         words = lowered.split()
         if state.intent == IntentCategory.SOFTWARE_DEVELOPMENT.value and len(words) <= 4:
             return (
@@ -67,19 +45,25 @@ class SupervisorAgent:
             return "Should I replace the existing implementation in place or create a separate branch?"
         return None
 
+    def _default_agent(self, capability: str, fallback: str = "ceo_supervisor") -> str:
+        found = self.registry.select_for_capabilities([capability], fallback_agent_id=fallback)
+        if found is not None:
+            return found.agent_id
+        return fallback
+
     def select_workflow(self, state: NexusState) -> tuple[str, list[str], str]:
-        """Choose the workflow type, specialist agents, and rationale."""
-        workflow_type, agents = _WORKFLOW_MAP.get(state.intent, ("conversational", ["ceo"]))
+        """Dynamically select workflow type, specialist agent IDs from registry, and rationale."""
+        workflow_type, agents = self.registry.select_workflow_agents(state.intent)
         reason = (
-            f"Supervisor selected '{workflow_type}' workflow for intent '{state.intent}' "
-            f"and assigned agents {agents}."
+            f"Supervisor dynamically selected '{workflow_type}' workflow for intent "
+            f"'{state.intent}' from AgentRegistry and assigned agents {agents}."
         )
         return workflow_type, list(agents), reason
 
     def create_execution_plan(self, state: NexusState) -> ExecutionPlan:
-        """Generate a structured multi-step ExecutionPlan without preformatting prompts."""
+        """Generate a structured multi-step ExecutionPlan using registry-selected agents."""
         workflow_type = state.workflow_type
-        agents = state.assigned_agents or ["ceo"]
+        agents = state.assigned_agents or [self._default_agent("ceo")]
         objective = state.user_request.strip()
         if answer := state.metadata.get("clarification_answer"):
             objective = f"{objective} (Clarification: {answer})"
@@ -122,7 +106,7 @@ class SupervisorAgent:
             s1 = PlanStep(
                 title="Diagnose failure",
                 description="Inspect logs, stack trace, and failing components.",
-                agent_id="debugger",
+                agent_id=self._default_agent("debugging"),
                 tool_id="filesystem",
                 action="search_files",
                 permission_level="read",
@@ -130,7 +114,7 @@ class SupervisorAgent:
             s2 = PlanStep(
                 title="Apply targeted fix",
                 description="Patch the diagnosed root cause.",
-                agent_id="coder",
+                agent_id=self._default_agent("backend"),
                 tool_id="filesystem",
                 action="update_file",
                 permission_level="workspace_write",
@@ -139,7 +123,7 @@ class SupervisorAgent:
             s3 = PlanStep(
                 title="Re-run verification",
                 description="Verify the bug is resolved with no regressions.",
-                agent_id="reviewer",
+                agent_id=self._default_agent("code_review"),
                 tool_id="terminal",
                 action="exec",
                 permission_level="workspace_write",
@@ -152,7 +136,7 @@ class SupervisorAgent:
                 PlanStep(
                     title="Execute approved system operation",
                     description="Run sensitive command inside controlled environment after approval.",
-                    agent_id="terminal-agent",
+                    agent_id=self._default_agent("devops"),
                     tool_id="terminal",
                     action="exec",
                     permission_level="sensitive",
@@ -164,7 +148,7 @@ class SupervisorAgent:
                 PlanStep(
                     title="Gather and synthesize findings",
                     description="Research the topic using scoped context and available tools.",
-                    agent_id="researcher",
+                    agent_id=self._default_agent("research"),
                     tool_id="web_research",
                     action="search",
                     permission_level="read",
@@ -191,7 +175,7 @@ class SupervisorAgent:
         )
 
     def adjust_plan(self, state: NexusState, strategy: RecoveryStrategy) -> ExecutionPlan:
-        """Adjust an existing plan during a decision loop recovery iteration."""
+        """Adjust an existing plan during recovery using registry fallback mappings."""
         current = (
             ExecutionPlan.model_validate(state.execution_plan)
             if state.execution_plan
@@ -201,7 +185,11 @@ class SupervisorAgent:
         for step in current.steps:
             agent_id = step.agent_id
             if strategy == RecoveryStrategy.FALLBACK_AGENT:
-                agent_id = _FALLBACK_AGENT_MAP.get(agent_id, "planner")
+                agent_def = self.registry.get(agent_id)
+                if agent_def and agent_def.fallback_agent_id:
+                    agent_id = agent_def.fallback_agent_id
+                else:
+                    agent_id = self._default_agent("planning")
             updated_steps.append(
                 step.model_copy(
                     update={
@@ -223,11 +211,14 @@ class SupervisorAgent:
         return evaluate_execution_outcome(state)
 
     def decide_delegation(self, state: NexusState) -> tuple[str, str]:
-        """Select the next primary specialist agent and explain the delegation rationale."""
+        """Select the next primary specialist agent from the plan/registry with rationale."""
         steps = state.execution_plan.get("steps") or []
         for step in steps:
             if step.get("status") != "completed":
-                agent_id = str(step.get("agent_id") or (state.assigned_agents or ["ceo"])[0])
+                agent_id = str(
+                    step.get("agent_id")
+                    or (state.assigned_agents or [self._default_agent("ceo")])[0]
+                )
                 title = str(step.get("title") or "next step")
                 reason = (
                     f"Delegating step '{title}' to '{agent_id}' "
@@ -235,5 +226,5 @@ class SupervisorAgent:
                     f"iteration={state.loop_iteration})."
                 )
                 return agent_id, reason
-        fallback = (state.assigned_agents or ["ceo"])[0]
+        fallback = (state.assigned_agents or [self._default_agent("ceo")])[0]
         return fallback, f"Delegating synthesis to '{fallback}'."

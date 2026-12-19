@@ -23,6 +23,7 @@ from database import (
     Conversation,
     DatabaseManager,
     Execution,
+    FactoryRun,
     Message,
     ModelBenchmark,
     ModelRecord,
@@ -78,7 +79,11 @@ PHASE4_TABLES = {
     "orchestration_checkpoints",
 }
 
-EXPECTED_TABLES = PHASE1_TABLES | PHASE2_TABLES | PHASE3_TABLES | PHASE4_TABLES
+PHASE5_TABLES = {
+    "factory_runs",
+}
+
+EXPECTED_TABLES = PHASE1_TABLES | PHASE2_TABLES | PHASE3_TABLES | PHASE4_TABLES | PHASE5_TABLES
 
 ALL_MODELS = [
     User,
@@ -102,6 +107,7 @@ ALL_MODELS = [
     PermissionPolicy,
     OrchestrationRun,
     OrchestrationCheckpoint,
+    FactoryRun,
 ]
 
 
@@ -489,6 +495,14 @@ async def test_crud_all_13_models_with_utc_timestamps_and_uuids(tmp_path: Path) 
                 state_json={"thread_id": "thr_db_test_001", "active_node": "request_intake"},
                 status="saved",
             )
+            factory_run = FactoryRun(
+                owner_id=user.id,
+                run_id="fac_db_test_001",
+                project_name="Sample App",
+                request_text="Build a sample app",
+                workspace_path="/workspaces/projects/sample-app",
+                status="completed",
+            )
             s.add_all(
                 [
                     artifact,
@@ -502,6 +516,7 @@ async def test_crud_all_13_models_with_utc_timestamps_and_uuids(tmp_path: Path) 
                     policy,
                     orch_run,
                     orch_ckpt,
+                    factory_run,
                 ]
             )
 
@@ -536,6 +551,18 @@ def test_alembic_upgrade_and_downgrade_sqlite(tmp_path: Path, monkeypatch: pytes
     try:
         inspector = inspect(sync_engine)
         assert EXPECTED_TABLES.issubset(set(inspector.get_table_names()))
+    finally:
+        sync_engine.dispose()
+
+    command.downgrade(alembic_cfg, "0004_phase4_orchestration")
+
+    sync_engine = create_engine(sync_url)
+    try:
+        inspector = inspect(sync_engine)
+        tables_after_p5_downgrade = set(inspector.get_table_names()) - {"alembic_version"}
+        assert tables_after_p5_downgrade == (
+            PHASE1_TABLES | PHASE2_TABLES | PHASE3_TABLES | PHASE4_TABLES
+        )
     finally:
         sync_engine.dispose()
 

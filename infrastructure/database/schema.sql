@@ -549,3 +549,32 @@ CREATE INDEX IF NOT EXISTS ix_orchestration_checkpoints_thread_id ON orchestrati
 CREATE INDEX IF NOT EXISTS ix_orchestration_checkpoints_checkpoint_id ON orchestration_checkpoints(checkpoint_id);
 CREATE INDEX IF NOT EXISTS ix_orchestration_checkpoints_status ON orchestration_checkpoints(status);
 CREATE INDEX IF NOT EXISTS ix_orchestration_checkpoints_thread_step ON orchestration_checkpoints(thread_id, step_number);
+
+-- ── Phase 5: Software Factory ────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS factory_runs (
+    id UUID PRIMARY KEY,
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    run_id VARCHAR(128) NOT NULL UNIQUE,
+    project_name VARCHAR(256) NOT NULL,
+    request_text TEXT NOT NULL,
+    workspace_path TEXT NOT NULL,
+    prd_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    architecture_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    tasks_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    test_summary_json JSONB,
+    repair_attempts_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    security_report_json JSONB,
+    code_review_json JSONB,
+    delivery_json JSONB,
+    approval_id VARCHAR(128),
+    escalation_reason TEXT,
+    completed_at TIMESTAMPTZ,
+    status VARCHAR(64) NOT NULL DEFAULT 'running',
+    scope VARCHAR(64) NOT NULL DEFAULT 'factory',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_factory_runs_owner_id ON factory_runs(owner_id);
+CREATE INDEX IF NOT EXISTS ix_factory_runs_run_id ON factory_runs(run_id);
+CREATE INDEX IF NOT EXISTS ix_factory_runs_status ON factory_runs(status);
+CREATE INDEX IF NOT EXISTS ix_factory_runs_owner_created ON factory_runs(owner_id, created_at);

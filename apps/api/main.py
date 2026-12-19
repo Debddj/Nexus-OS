@@ -31,6 +31,7 @@ from routers import (
     chat,
     dashboards,
     events,
+    factory,
     knowledge,
     mcp,
     memory,
@@ -147,6 +148,11 @@ app.include_router(
     orchestration.router,
     prefix=f"{API_PREFIX}/orchestration",
     tags=["Orchestration"],
+)
+app.include_router(
+    factory.router,
+    prefix=f"{API_PREFIX}/factory",
+    tags=["Software Factory"],
 )
 app.include_router(memory.router, prefix=f"{API_PREFIX}/memory", tags=["Memory"])
 app.include_router(knowledge.router, prefix=f"{API_PREFIX}/knowledge", tags=["Knowledge"])

@@ -886,6 +886,39 @@ class OrchestrationCheckpoint(UUIDTimestampMixin, Base):
     scope: Mapped[str] = mapped_column(String(64), nullable=False, default="orchestration")
 
 
+class FactoryRun(UUIDTimestampMixin, Base):
+    """Persisted Phase 5 Multi-Agent Software Factory project run."""
+
+    __tablename__ = "factory_runs"
+    __table_args__ = (
+        Index("ix_factory_runs_owner_created", "owner_id", "created_at"),
+    )
+
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    run_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    project_name: Mapped[str] = mapped_column(String(256), nullable=False)
+    request_text: Mapped[str] = mapped_column(Text, nullable=False)
+    workspace_path: Mapped[str] = mapped_column(Text, nullable=False)
+    prd_json: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+    architecture_json: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+    tasks_json: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, nullable=False, default=list)
+    test_summary_json: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
+    repair_attempts_json: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, nullable=False, default=list)
+    security_report_json: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
+    code_review_json: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
+    delivery_json: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
+    approval_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    escalation_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    status: Mapped[str] = mapped_column(String(64), nullable=False, default="running", index=True)
+    scope: Mapped[str] = mapped_column(String(64), nullable=False, default="factory")
+
+
 __all__ = [
     "Agent",
     "AgentRun",
@@ -896,6 +929,7 @@ __all__ = [
     "Budget",
     "Conversation",
     "Execution",
+    "FactoryRun",
     "JSONType",
     "Message",
     "ModelBenchmark",

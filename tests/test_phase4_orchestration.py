@@ -179,7 +179,7 @@ def test_supervisor_workflow_plan_and_fallback_adjustment() -> None:
     )
     workflow_type, agents, reason = sup.select_workflow(state)
     assert workflow_type == "software_factory"
-    assert agents == ["planner", "coder", "reviewer"]
+    assert agents == ["project_planner", "backend_engineer", "code_reviewer"]
     assert "software_factory" in reason
 
     state = state.model_copy(update={"workflow_type": workflow_type, "assigned_agents": agents})
@@ -189,8 +189,8 @@ def test_supervisor_workflow_plan_and_fallback_adjustment() -> None:
     state = state.model_copy(update={"execution_plan": plan.model_dump(mode="json")})
 
     agent_id, delegation_reason = sup.decide_delegation(state)
-    assert agent_id == "planner"
-    assert "planner" in delegation_reason
+    assert agent_id == "project_planner"
+    assert "project_planner" in delegation_reason
 
     adjusted = sup.adjust_plan(state, RecoveryStrategy.FALLBACK_AGENT)
     assert adjusted.version == 2
