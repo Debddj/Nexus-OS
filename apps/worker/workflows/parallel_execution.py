@@ -137,44 +137,50 @@ class WorktreeWorkspaceManager:
         tasks: list[FactoryTask],
         executor,
         conflicts: list[FileConflict] | None = None,
+        *,
+        max_concurrency: int = 4,
+        retain_failed_worktrees: bool = False,
     ) -> dict[str, tuple[list[str], str | None, str]]:
-        """Run independent tasks in isolated worktrees concurrently, then merge safely."""
+        """Run independent tasks in isolated worktrees with semaphore limits and optional failed-worktree retention."""
         conflict_task_ids = {
             tid for c in (conflicts or []) for tid in c.task_ids
         }
+        semaphore = asyncio.Semaphore(max(1, max_concurrency))
         results: dict[str, tuple[list[str], str | None, str]] = {}
 
         async def _run_one(task: FactoryTask) -> tuple[str, Path, str, list[str], str | None]:
-            wt_path, branch = self.create_task_worktree(task)
-            task_err: str | None = None
-            changed: list[str] = []
-            try:
-                await executor(task, wt_path)
-                changed = self.commit_worktree(
-                    wt_path,
-                    f"feat({task.assigned_agent}): {task.title} [{task.task_id}]",
-                )
-            except Exception as exc:
-                task_err = str(exc)
-            return task.task_id, wt_path, branch, changed, task_err
+            async with semaphore:
+                wt_path, branch = self.create_task_worktree(task)
+                task_err: str | None = None
+                changed: list[str] = []
+                try:
+                    await executor(task, wt_path)
+                    changed = self.commit_worktree(
+                        wt_path,
+                        f"feat({task.assigned_agent}): {task.title} [{task.task_id}]",
+                    )
+                except Exception as exc:
+                    task_err = str(exc)
+                return task.task_id, wt_path, branch, changed, task_err
 
-        # Run every task in its own worktree concurrently
+        # Run every task in its own worktree concurrently (bounded by semaphore)
         wave_outcomes = await asyncio.gather(*(_run_one(t) for t in tasks))
 
-        # Merge sequentially on main so merges never race; leave conflicted tasks explicit
+        # Merge sequentially on main so merges never race; retain failed worktrees when requested
         for tid, wt_path, branch, changed, task_err in wave_outcomes:
             if task_err is not None:
-                self.remove_worktree(wt_path, branch)
+                if not retain_failed_worktrees:
+                    self.remove_worktree(wt_path, branch)
                 results[tid] = (changed, task_err, branch)
                 continue
             if tid in conflict_task_ids:
-                # Keep conflict visible as an integration requirement rather than silent overwrite
                 ok, merge_msg = self.merge_branch(
                     branch,
                     message=f"merge({tid}): integrate task branch",
                 )
                 if not ok:
-                    self.remove_worktree(wt_path, branch)
+                    if not retain_failed_worktrees:
+                        self.remove_worktree(wt_path, branch)
                     results[tid] = (changed, f"Merge conflict requiring integration task: {merge_msg}", branch)
                     continue
             elif changed:
@@ -183,7 +189,8 @@ class WorktreeWorkspaceManager:
                     message=f"merge({tid}): integrate {branch}",
                 )
                 if not ok:
-                    self.remove_worktree(wt_path, branch)
+                    if not retain_failed_worktrees:
+                        self.remove_worktree(wt_path, branch)
                     results[tid] = (changed, f"Merge failed: {merge_msg}", branch)
                     continue
             self.remove_worktree(wt_path, branch)
