@@ -16,6 +16,7 @@ import type {
   Message,
   ModelConfig,
   NexusNotification,
+  OrchestrationRun,
   Project,
   RoutingDecision,
   StandardEvent,
@@ -396,6 +397,61 @@ export const useAgentStore = create<AgentState>((set) => ({
       agents: state.agents.map((a) =>
         a.id === id || a.slug === id ? { ...a, status, currentTask } : a
       ),
+    })),
+}))
+
+// ── Orchestration Store (Phase 4) ────────────────────────────
+interface OrchestrationState {
+  runs: OrchestrationRun[]
+  activeThreadId: string | null
+  liveStatus: Record<
+    string,
+    {
+      activeNode?: string
+      currentAgent?: string | null
+      delegationReason?: string
+      workflowType?: string
+      status?: string
+      lastError?: string | null
+    }
+  >
+  setRuns: (runs: OrchestrationRun[]) => void
+  upsertRun: (run: OrchestrationRun) => void
+  setActiveThreadId: (threadId: string | null) => void
+  patchLive: (
+    threadId: string,
+    patch: {
+      activeNode?: string
+      currentAgent?: string | null
+      delegationReason?: string
+      workflowType?: string
+      status?: string
+      lastError?: string | null
+    }
+  ) => void
+}
+
+export const useOrchestrationStore = create<OrchestrationState>((set) => ({
+  runs: [],
+  activeThreadId: null,
+  liveStatus: {},
+  setRuns: (runs) => set({ runs }),
+  upsertRun: (run) =>
+    set((state) => {
+      const exists = state.runs.some((r) => r.threadId === run.threadId)
+      return {
+        runs: exists
+          ? state.runs.map((r) => (r.threadId === run.threadId ? run : r))
+          : [run, ...state.runs],
+      }
+    }),
+  setActiveThreadId: (activeThreadId) => set({ activeThreadId }),
+  patchLive: (threadId, patch) =>
+    set((state) => ({
+      liveStatus: {
+        ...state.liveStatus,
+        [threadId]: { ...(state.liveStatus[threadId] || {}), ...patch },
+      },
     })),
 }))
 

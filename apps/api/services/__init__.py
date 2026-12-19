@@ -5,6 +5,14 @@ from .budgets import check_budget, ensure_default_budgets, record_usage
 from .events import EventBus, event_bus, format_sse
 from .health import get_health_payload
 from .models import model_service
+from .orchestration import (
+    SQLAlchemyCheckpointer,
+    get_orchestration_run,
+    list_orchestration_checkpoints,
+    list_orchestration_runs,
+    resume_orchestration_run,
+    start_orchestration_run,
+)
 from .seed import ensure_default_agents
 from .terminal_sessions import (
     TerminalOwnershipError,
@@ -24,6 +32,7 @@ from .tools import (
 __all__ = [
     "EventBus",
     "SQLAlchemyApprovalStore",
+    "SQLAlchemyCheckpointer",
     "SQLAlchemyExecutionHistoryStore",
     "TerminalOwnershipError",
     "TerminalSessionError",
@@ -36,10 +45,15 @@ __all__ = [
     "event_bus",
     "format_sse",
     "get_health_payload",
+    "get_orchestration_run",
+    "list_orchestration_checkpoints",
+    "list_orchestration_runs",
     "model_service",
     "record_audit_log",
     "record_usage",
+    "resume_orchestration_run",
     "shared_sandbox_manager",
+    "start_orchestration_run",
     "terminal_session_manager",
     "tool_service",
 ]

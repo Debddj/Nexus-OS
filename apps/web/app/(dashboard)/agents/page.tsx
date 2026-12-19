@@ -21,6 +21,7 @@ import {
 import { useAgentStore } from '@/stores'
 import { api, isApiError } from '@/services/api'
 import { EmptyState, ErrorBanner, LoadingState } from '@/components/ui/async-state'
+import { OrchestrationPanel } from '@/components/orchestration/orchestration-panel'
 import { formatRelativeTime, getStatusColor } from '@/lib/utils'
 import type { AgentExecution, AgentStatus } from '@/types'
 
@@ -232,6 +233,10 @@ export default function AgentsPage() {
             })}
           </motion.div>
         )}
+
+        <div className="mt-4">
+          <OrchestrationPanel />
+        </div>
       </div>
 
       {/* ── Agent Detail Panel ────────────────────────────── */}

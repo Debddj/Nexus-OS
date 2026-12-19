@@ -16,6 +16,7 @@ import type {
   BudgetScope,
   Conversation,
   DashboardSummary,
+  IntentClassifyResult,
   KnowledgeEdge,
   KnowledgeNode,
   LoginCredentials,
@@ -25,6 +26,8 @@ import type {
   Message,
   ModelConfig,
   Note,
+  OrchestrationCheckpoint,
+  OrchestrationRun,
   Project,
   RoutingDecision,
   RoutingRequest,
@@ -561,6 +564,91 @@ export function normalizeTask(raw: unknown): Task {
     completedAt: typeof (r.completedAt ?? r.completed_at) === 'string'
       ? str(r.completedAt ?? r.completed_at)
       : undefined,
+  }
+}
+
+export function normalizeOrchestrationRun(raw: unknown): OrchestrationRun {
+  const r = asRecord(raw)
+  return {
+    threadId: str(r.thread_id ?? r.threadId),
+    requestId: str(r.request_id ?? r.requestId),
+    source: str(r.source, 'chat'),
+    userRequest: str(r.user_request ?? r.userRequest),
+    intent: str(r.intent, 'CHAT'),
+    workflowType: str(r.workflow_type ?? r.workflowType, 'conversational'),
+    activeNode: str(r.active_node ?? r.activeNode, 'request_intake'),
+    currentAgent: typeof (r.current_agent ?? r.currentAgent) === 'string'
+      ? str(r.current_agent ?? r.currentAgent)
+      : null,
+    delegationReason: str(r.delegation_reason ?? r.delegationReason),
+    assignedAgents: Array.isArray(r.assigned_agents ?? r.assignedAgents)
+      ? ((r.assigned_agents ?? r.assignedAgents) as string[])
+      : [],
+    approvalRequired: bool(r.approval_required ?? r.approvalRequired, false),
+    approvalStatus: str(r.approval_status ?? r.approvalStatus, 'not_required'),
+    approvalId: typeof (r.approval_id ?? r.approvalId) === 'string'
+      ? str(r.approval_id ?? r.approvalId)
+      : null,
+    clarificationRequired: bool(r.clarification_required ?? r.clarificationRequired, false),
+    clarificationQuestion: typeof (r.clarification_question ?? r.clarificationQuestion) === 'string'
+      ? str(r.clarification_question ?? r.clarificationQuestion)
+      : null,
+    pendingInterrupt: (r.pending_interrupt ?? r.pendingInterrupt) && typeof (r.pending_interrupt ?? r.pendingInterrupt) === 'object'
+      ? asRecord(r.pending_interrupt ?? r.pendingInterrupt)
+      : null,
+    executionPlan: r.execution_plan && typeof r.execution_plan === 'object'
+      ? asRecord(r.execution_plan)
+      : r.executionPlan && typeof r.executionPlan === 'object'
+        ? asRecord(r.executionPlan)
+        : {},
+    completedTasks: Array.isArray(r.completed_tasks ?? r.completedTasks)
+      ? ((r.completed_tasks ?? r.completedTasks) as Record<string, unknown>[])
+      : [],
+    failedTasks: Array.isArray(r.failed_tasks ?? r.failedTasks)
+      ? ((r.failed_tasks ?? r.failedTasks) as Record<string, unknown>[])
+      : [],
+    toolInvocations: Array.isArray(r.tool_invocations ?? r.toolInvocations)
+      ? ((r.tool_invocations ?? r.toolInvocations) as Record<string, unknown>[])
+      : [],
+    evaluation: r.evaluation && typeof r.evaluation === 'object' ? asRecord(r.evaluation) : {},
+    nodeHistory: Array.isArray(r.node_history ?? r.nodeHistory)
+      ? ((r.node_history ?? r.nodeHistory) as Record<string, unknown>[])
+      : [],
+    loopIteration: num(r.loop_iteration ?? r.loopIteration, 0),
+    maxIterations: num(r.max_iterations ?? r.maxIterations, 3),
+    tokensUsed: num(r.tokens_used ?? r.tokensUsed, 0),
+    costUsd: num(r.cost_usd ?? r.costUsd, 0),
+    error: typeof r.error === 'string' ? r.error : null,
+    status: str(r.status, 'running'),
+    finalResponse: str(r.final_response ?? r.finalResponse),
+    engine: str(r.engine, 'langgraph'),
+    startedAt: typeof (r.started_at ?? r.startedAt) === 'string'
+      ? str(r.started_at ?? r.startedAt)
+      : null,
+    completedAt: typeof (r.completed_at ?? r.completedAt) === 'string'
+      ? str(r.completed_at ?? r.completedAt)
+      : null,
+  }
+}
+
+export function normalizeOrchestrationCheckpoint(raw: unknown): OrchestrationCheckpoint {
+  const r = asRecord(raw)
+  return {
+    checkpointId: str(r.checkpoint_id ?? r.checkpointId),
+    threadId: str(r.thread_id ?? r.threadId),
+    parentCheckpointId: typeof (r.parent_checkpoint_id ?? r.parentCheckpointId) === 'string'
+      ? str(r.parent_checkpoint_id ?? r.parentCheckpointId)
+      : null,
+    nodeName: str(r.node_name ?? r.nodeName),
+    stepNumber: num(r.step_number ?? r.stepNumber, 0),
+    interruptType: typeof (r.interrupt_type ?? r.interruptType) === 'string'
+      ? str(r.interrupt_type ?? r.interruptType)
+      : null,
+    interruptPayload: (r.interrupt_payload ?? r.interruptPayload) && typeof (r.interrupt_payload ?? r.interruptPayload) === 'object'
+      ? asRecord(r.interrupt_payload ?? r.interruptPayload)
+      : null,
+    status: str(r.status, 'saved'),
+    createdAt: str(r.created_at ?? r.createdAt, new Date().toISOString()),
   }
 }
 
@@ -1603,6 +1691,84 @@ export const api = {
       const r = asRecord(data)
       if (Array.isArray(r.executions)) return r.executions.map(normalizeToolExecution)
       return asArray(data, normalizeToolExecution)
+    },
+  },
+
+  // Orchestration (Phase 4)
+  orchestration: {
+    classify: async (text: string): Promise<IntentClassifyResult> => {
+      const data = await fetchApi<unknown>('/orchestration/classify', {
+        method: 'POST',
+        body: JSON.stringify({ text }),
+      })
+      const r = asRecord(data)
+      return {
+        category: str(r.category, 'CHAT'),
+        autonomyLevel: str(r.autonomy_level ?? r.autonomyLevel, 'conversational'),
+        requiredPermission: str(r.required_permission ?? r.requiredPermission, 'read'),
+        requiresApproval: bool(r.requires_approval ?? r.requiresApproval, false),
+        confidence: num(r.confidence, 0),
+        rationale: str(r.rationale),
+        signals: Array.isArray(r.signals) ? (r.signals as string[]) : [],
+      }
+    },
+    startRun: async (payload: {
+      userRequest: string
+      source?: string
+      projectId?: string
+      conversationId?: string
+      maxIterations?: number
+    }): Promise<OrchestrationRun> => {
+      const data = await fetchApi<unknown>('/orchestration/runs', {
+        method: 'POST',
+        body: JSON.stringify({
+          user_request: payload.userRequest,
+          source: payload.source ?? 'chat',
+          project_id: payload.projectId,
+          conversation_id: payload.conversationId,
+          max_iterations: payload.maxIterations ?? 3,
+        }),
+      })
+      return normalizeOrchestrationRun(data)
+    },
+    listRuns: async (limit = 20): Promise<OrchestrationRun[]> => {
+      const data = await fetchApi<unknown>(`/orchestration/runs?limit=${limit}`)
+      return asArray(data, normalizeOrchestrationRun)
+    },
+    getRun: async (threadId: string): Promise<OrchestrationRun> => {
+      const data = await fetchApi<unknown>(`/orchestration/runs/${encodeURIComponent(threadId)}`)
+      return normalizeOrchestrationRun(data)
+    },
+    listCheckpoints: async (threadId: string, limit = 50): Promise<OrchestrationCheckpoint[]> => {
+      const data = await fetchApi<unknown>(
+        `/orchestration/runs/${encodeURIComponent(threadId)}/checkpoints?limit=${limit}`
+      )
+      return asArray(data, normalizeOrchestrationCheckpoint)
+    },
+    resumeRun: async (
+      threadId: string,
+      payload: {
+        responseType: 'input' | 'approval' | 'escalation'
+        answer?: string
+        approved?: boolean
+        decisionNote?: string
+        selectedOption?: string
+      }
+    ): Promise<OrchestrationRun> => {
+      const data = await fetchApi<unknown>(
+        `/orchestration/runs/${encodeURIComponent(threadId)}/resume`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            response_type: payload.responseType,
+            answer: payload.answer,
+            approved: payload.approved,
+            decision_note: payload.decisionNote ?? '',
+            selected_option: payload.selectedOption,
+          }),
+        }
+      )
+      return normalizeOrchestrationRun(data)
     },
   },
 }

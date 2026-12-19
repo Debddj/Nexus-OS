@@ -815,6 +815,77 @@ class PermissionPolicy(UUIDTimestampMixin, Base):
     scope: Mapped[str] = mapped_column(String(64), nullable=False, default="security")
 
 
+class OrchestrationRun(UUIDTimestampMixin, Base):
+    """Durable record of a Central Intelligence / LangGraph workflow thread."""
+
+    __tablename__ = "orchestration_runs"
+    __table_args__ = (
+        Index("ix_orchestration_runs_owner_created", "owner_id", "created_at"),
+    )
+
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    thread_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    request_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    conversation_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    project_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    source: Mapped[str] = mapped_column(String(64), nullable=False, default="chat")
+    user_request: Mapped[str] = mapped_column(Text, nullable=False)
+    intent: Mapped[str] = mapped_column(String(64), nullable=False, default="CHAT", index=True)
+    workflow_type: Mapped[str] = mapped_column(String(64), nullable=False, default="conversational")
+    active_node: Mapped[str] = mapped_column(String(64), nullable=False, default="request_intake")
+    current_agent: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    delegation_reason: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    state_json: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+    approval_required: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    approval_status: Mapped[str] = mapped_column(String(32), nullable=False, default="not_required")
+    approval_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    clarification_required: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    clarification_question: Mapped[str | None] = mapped_column(Text, nullable=True)
+    loop_iteration: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    max_iterations: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    tokens_used: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), nullable=False, default=Decimal(0))
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    final_response: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    status: Mapped[str] = mapped_column(String(64), nullable=False, default="running", index=True)
+    scope: Mapped[str] = mapped_column(String(64), nullable=False, default="orchestration")
+
+
+class OrchestrationCheckpoint(UUIDTimestampMixin, Base):
+    """Persistent LangGraph state checkpoint stored per thread and node step."""
+
+    __tablename__ = "orchestration_checkpoints"
+    __table_args__ = (
+        Index("ix_orchestration_checkpoints_thread_step", "thread_id", "step_number"),
+    )
+
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    thread_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    checkpoint_id: Mapped[str] = mapped_column(
+        String(128), unique=True, index=True, nullable=False
+    )
+    parent_checkpoint_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    node_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    step_number: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    state_json: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+    interrupt_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    interrupt_payload: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
+    status: Mapped[str] = mapped_column(String(64), nullable=False, default="saved", index=True)
+    scope: Mapped[str] = mapped_column(String(64), nullable=False, default="orchestration")
+
+
 __all__ = [
     "Agent",
     "AgentRun",
@@ -830,6 +901,8 @@ __all__ = [
     "ModelBenchmark",
     "ModelRecord",
     "ModelUsageLog",
+    "OrchestrationCheckpoint",
+    "OrchestrationRun",
     "PermissionPolicy",
     "Project",
     "Session",

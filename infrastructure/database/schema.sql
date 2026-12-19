@@ -483,3 +483,69 @@ CREATE INDEX IF NOT EXISTS ix_permission_policies_actor_pattern ON permission_po
 CREATE INDEX IF NOT EXISTS ix_permission_policies_tool_id ON permission_policies(tool_id);
 CREATE INDEX IF NOT EXISTS ix_permission_policies_status ON permission_policies(status);
 CREATE INDEX IF NOT EXISTS ix_permission_policies_priority ON permission_policies(priority);
+
+CREATE TABLE IF NOT EXISTS orchestration_runs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    thread_id VARCHAR(128) NOT NULL UNIQUE,
+    request_id VARCHAR(128) NOT NULL,
+    conversation_id VARCHAR(128),
+    project_id VARCHAR(128),
+    source VARCHAR(64) NOT NULL DEFAULT 'chat',
+    user_request TEXT NOT NULL,
+    intent VARCHAR(64) NOT NULL DEFAULT 'CHAT',
+    workflow_type VARCHAR(64) NOT NULL DEFAULT 'conversational',
+    active_node VARCHAR(64) NOT NULL DEFAULT 'request_intake',
+    current_agent VARCHAR(128),
+    delegation_reason TEXT NOT NULL DEFAULT '',
+    state_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    approval_required BOOLEAN NOT NULL DEFAULT FALSE,
+    approval_status VARCHAR(32) NOT NULL DEFAULT 'not_required',
+    approval_id VARCHAR(128),
+    clarification_required BOOLEAN NOT NULL DEFAULT FALSE,
+    clarification_question TEXT,
+    loop_iteration INTEGER NOT NULL DEFAULT 0,
+    max_iterations INTEGER NOT NULL DEFAULT 3,
+    tokens_used INTEGER NOT NULL DEFAULT 0,
+    cost_usd NUMERIC(12, 6) NOT NULL DEFAULT 0,
+    error_message TEXT,
+    final_response TEXT NOT NULL DEFAULT '',
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    status VARCHAR(64) NOT NULL DEFAULT 'running',
+    scope VARCHAR(64) NOT NULL DEFAULT 'orchestration',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS ix_orchestration_runs_owner_id ON orchestration_runs(owner_id);
+CREATE INDEX IF NOT EXISTS ix_orchestration_runs_thread_id ON orchestration_runs(thread_id);
+CREATE INDEX IF NOT EXISTS ix_orchestration_runs_request_id ON orchestration_runs(request_id);
+CREATE INDEX IF NOT EXISTS ix_orchestration_runs_conversation_id ON orchestration_runs(conversation_id);
+CREATE INDEX IF NOT EXISTS ix_orchestration_runs_project_id ON orchestration_runs(project_id);
+CREATE INDEX IF NOT EXISTS ix_orchestration_runs_intent ON orchestration_runs(intent);
+CREATE INDEX IF NOT EXISTS ix_orchestration_runs_status ON orchestration_runs(status);
+CREATE INDEX IF NOT EXISTS ix_orchestration_runs_owner_created ON orchestration_runs(owner_id, created_at);
+
+CREATE TABLE IF NOT EXISTS orchestration_checkpoints (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    thread_id VARCHAR(128) NOT NULL,
+    checkpoint_id VARCHAR(128) NOT NULL UNIQUE,
+    parent_checkpoint_id VARCHAR(128),
+    node_name VARCHAR(64) NOT NULL,
+    step_number INTEGER NOT NULL DEFAULT 0,
+    state_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    interrupt_type VARCHAR(64),
+    interrupt_payload JSONB,
+    status VARCHAR(64) NOT NULL DEFAULT 'saved',
+    scope VARCHAR(64) NOT NULL DEFAULT 'orchestration',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS ix_orchestration_checkpoints_owner_id ON orchestration_checkpoints(owner_id);
+CREATE INDEX IF NOT EXISTS ix_orchestration_checkpoints_thread_id ON orchestration_checkpoints(thread_id);
+CREATE INDEX IF NOT EXISTS ix_orchestration_checkpoints_checkpoint_id ON orchestration_checkpoints(checkpoint_id);
+CREATE INDEX IF NOT EXISTS ix_orchestration_checkpoints_status ON orchestration_checkpoints(status);
+CREATE INDEX IF NOT EXISTS ix_orchestration_checkpoints_thread_step ON orchestration_checkpoints(thread_id, step_number);

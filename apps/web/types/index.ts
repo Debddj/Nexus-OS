@@ -625,3 +625,61 @@ export interface ToolExecutionRecord {
   approvalId?: string | null
   status: string
 }
+
+// ── Phase 4: Central Intelligence & Orchestration ─────────────
+export interface IntentClassifyResult {
+  category: string
+  autonomyLevel: string
+  requiredPermission: string
+  requiresApproval: boolean
+  confidence: number
+  rationale: string
+  signals: string[]
+}
+
+export interface OrchestrationCheckpoint {
+  checkpointId: string
+  threadId: string
+  parentCheckpointId?: string | null
+  nodeName: string
+  stepNumber: number
+  interruptType?: string | null
+  interruptPayload?: Record<string, unknown> | null
+  status: string
+  createdAt: string
+}
+
+export interface OrchestrationRun {
+  threadId: string
+  requestId: string
+  source: string
+  userRequest: string
+  intent: string
+  workflowType: string
+  activeNode: string
+  currentAgent?: string | null
+  delegationReason: string
+  assignedAgents: string[]
+  approvalRequired: boolean
+  approvalStatus: string
+  approvalId?: string | null
+  clarificationRequired: boolean
+  clarificationQuestion?: string | null
+  pendingInterrupt?: Record<string, unknown> | null
+  executionPlan: Record<string, unknown>
+  completedTasks: Record<string, unknown>[]
+  failedTasks: Record<string, unknown>[]
+  toolInvocations: Record<string, unknown>[]
+  evaluation: Record<string, unknown>
+  nodeHistory: Record<string, unknown>[]
+  loopIteration: number
+  maxIterations: number
+  tokensUsed: number
+  costUsd: number
+  error?: string | null
+  status: string
+  finalResponse: string
+  engine: string
+  startedAt?: string | null
+  completedAt?: string | null
+}

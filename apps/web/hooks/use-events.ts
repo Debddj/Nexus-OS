@@ -12,6 +12,7 @@ import {
   useBudgetStore,
   useChatStore,
   useModelStore,
+  useOrchestrationStore,
   useProjectStore,
 } from '@/stores'
 import {
@@ -263,6 +264,54 @@ export function applyNexusEventToStores(event: StandardEvent) {
       const task = normalizeTask(taskObj)
       if (task.id && task.projectId) {
         projectStore.upsertTask(task.projectId, task)
+      }
+      break
+    }
+    case 'orchestration.started':
+    case 'orchestration.node_entered':
+    case 'orchestration.delegated':
+    case 'orchestration.interrupt':
+    case 'orchestration.resumed':
+    case 'orchestration.recovery':
+    case 'orchestration.error':
+    case 'orchestration.completed': {
+      const threadId = typeof payload.thread_id === 'string' ? payload.thread_id : ''
+      if (threadId) {
+        useOrchestrationStore.getState().patchLive(threadId, {
+          activeNode: typeof payload.active_node === 'string' ? payload.active_node : undefined,
+          currentAgent: event.agent_id ?? (typeof payload.agent_id === 'string' ? payload.agent_id : undefined),
+          delegationReason: typeof payload.reason === 'string' ? payload.reason : undefined,
+          workflowType: typeof payload.workflow_type === 'string' ? payload.workflow_type : undefined,
+          status: typeof payload.status === 'string' ? payload.status : undefined,
+          lastError: typeof payload.error === 'string' ? payload.error : undefined,
+        })
+      }
+      if (event.event_type === 'orchestration.interrupt') {
+        const interruptObj =
+          payload.interrupt && typeof payload.interrupt === 'object'
+            ? (payload.interrupt as Record<string, unknown>)
+            : {}
+        appStore.addNotification({
+          id: event.event_id,
+          title: 'Human Input Required',
+          body: typeof interruptObj.question === 'string'
+            ? interruptObj.question
+            : `Thread ${threadId} paused for review.`,
+          level: 'warning',
+          source: 'central-intelligence',
+          isRead: false,
+          createdAt: event.timestamp,
+        })
+      } else if (event.event_type === 'orchestration.error') {
+        appStore.addNotification({
+          id: event.event_id,
+          title: 'Orchestration Error',
+          body: typeof payload.error === 'string' ? payload.error : 'Workflow error',
+          level: 'error',
+          source: 'central-intelligence',
+          isRead: false,
+          createdAt: event.timestamp,
+        })
       }
       break
     }

@@ -443,7 +443,18 @@ class TerminalTool(BaseTool):
         cache_key = (project_id, agent_id, network_enabled)
         existing = self._project_sessions.get(cache_key)
         if existing:
-            return existing
+            is_alive = True
+            if hasattr(manager, "get_session"):
+                try:
+                    await maybe_await(manager.get_session(existing))
+                except Exception:
+                    is_alive = False
+            elif hasattr(manager, "sessions") and isinstance(manager.sessions, dict):
+                is_alive = existing in manager.sessions
+            if is_alive:
+                return existing
+            self._project_sessions.pop(cache_key, None)
+            self._session_projects.pop(existing, None)
         config = build_sandbox_config(
             project_id=project_id,
             agent_id=agent_id,

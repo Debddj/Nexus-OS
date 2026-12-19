@@ -36,6 +36,7 @@ from routers import (
     memory,
     models,
     notes,
+    orchestration,
     projects,
     search,
     terminal,
@@ -142,6 +143,11 @@ app.include_router(budgets.router, prefix=f"{API_PREFIX}/budgets", tags=["Budget
 app.include_router(chat.router, prefix=f"{API_PREFIX}/chat", tags=["Chat"])
 app.include_router(models.router, prefix=f"{API_PREFIX}/models", tags=["Models"])
 app.include_router(agents.router, prefix=f"{API_PREFIX}/agents", tags=["Agents"])
+app.include_router(
+    orchestration.router,
+    prefix=f"{API_PREFIX}/orchestration",
+    tags=["Orchestration"],
+)
 app.include_router(memory.router, prefix=f"{API_PREFIX}/memory", tags=["Memory"])
 app.include_router(knowledge.router, prefix=f"{API_PREFIX}/knowledge", tags=["Knowledge"])
 app.include_router(projects.router, prefix=f"{API_PREFIX}/projects", tags=["Projects"])

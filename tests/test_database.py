@@ -27,6 +27,8 @@ from database import (
     ModelBenchmark,
     ModelRecord,
     ModelUsageLog,
+    OrchestrationCheckpoint,
+    OrchestrationRun,
     PermissionPolicy,
     Project,
     Session,
@@ -71,7 +73,12 @@ PHASE3_TABLES = {
     "permission_policies",
 }
 
-EXPECTED_TABLES = PHASE1_TABLES | PHASE2_TABLES | PHASE3_TABLES
+PHASE4_TABLES = {
+    "orchestration_runs",
+    "orchestration_checkpoints",
+}
+
+EXPECTED_TABLES = PHASE1_TABLES | PHASE2_TABLES | PHASE3_TABLES | PHASE4_TABLES
 
 ALL_MODELS = [
     User,
@@ -93,6 +100,8 @@ ALL_MODELS = [
     ModelBenchmark,
     ToolExecution,
     PermissionPolicy,
+    OrchestrationRun,
+    OrchestrationCheckpoint,
 ]
 
 
@@ -459,6 +468,27 @@ async def test_crud_all_13_models_with_utc_timestamps_and_uuids(tmp_path: Path) 
                 conditions={"network_enabled": True},
                 description="Require approval for networked terminal execution",
             )
+            orch_run = OrchestrationRun(
+                owner_id=user.id,
+                thread_id="thr_db_test_001",
+                request_id="req_db_test_001",
+                source="chat",
+                user_request="Build a test endpoint",
+                intent="SOFTWARE_DEVELOPMENT",
+                workflow_type="software_factory",
+                active_node="final_response",
+                state_json={"thread_id": "thr_db_test_001", "status": "completed"},
+                status="completed",
+            )
+            orch_ckpt = OrchestrationCheckpoint(
+                owner_id=user.id,
+                thread_id="thr_db_test_001",
+                checkpoint_id="ckpt_db_test_001",
+                node_name="request_intake",
+                step_number=1,
+                state_json={"thread_id": "thr_db_test_001", "active_node": "request_intake"},
+                status="saved",
+            )
             s.add_all(
                 [
                     artifact,
@@ -470,6 +500,8 @@ async def test_crud_all_13_models_with_utc_timestamps_and_uuids(tmp_path: Path) 
                     benchmark,
                     tool_exec,
                     policy,
+                    orch_run,
+                    orch_ckpt,
                 ]
             )
 
@@ -504,6 +536,16 @@ def test_alembic_upgrade_and_downgrade_sqlite(tmp_path: Path, monkeypatch: pytes
     try:
         inspector = inspect(sync_engine)
         assert EXPECTED_TABLES.issubset(set(inspector.get_table_names()))
+    finally:
+        sync_engine.dispose()
+
+    command.downgrade(alembic_cfg, "0003_phase3_tools_and_permissions")
+
+    sync_engine = create_engine(sync_url)
+    try:
+        inspector = inspect(sync_engine)
+        tables_after_p4_downgrade = set(inspector.get_table_names()) - {"alembic_version"}
+        assert tables_after_p4_downgrade == PHASE1_TABLES | PHASE2_TABLES | PHASE3_TABLES
     finally:
         sync_engine.dispose()
 
