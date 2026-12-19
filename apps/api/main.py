@@ -42,6 +42,7 @@ from routers import (
     search,
     terminal,
     tools,
+    workflows,
 )
 from routers import (
     settings as settings_router,
@@ -153,6 +154,11 @@ app.include_router(
     factory.router,
     prefix=f"{API_PREFIX}/factory",
     tags=["Software Factory"],
+)
+app.include_router(
+    workflows.router,
+    prefix=f"{API_PREFIX}/workflows",
+    tags=["Durable Workflows"],
 )
 app.include_router(memory.router, prefix=f"{API_PREFIX}/memory", tags=["Memory"])
 app.include_router(knowledge.router, prefix=f"{API_PREFIX}/knowledge", tags=["Knowledge"])

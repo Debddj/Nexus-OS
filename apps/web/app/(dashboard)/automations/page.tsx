@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Calendar, Clock, Github, Mail, Play, RefreshCw, Webhook, Workflow, Zap } from 'lucide-react'
 import { api, isApiError } from '@/services/api'
+import { WorkflowEditor } from '@/components/automations/workflow-editor'
 import { EmptyState, ErrorBanner, LoadingState } from '@/components/ui/async-state'
 import { formatRelativeTime } from '@/lib/utils'
 import type { Automation } from '@/types'
@@ -64,6 +65,8 @@ export default function AutomationsPage() {
       </div>
 
       {error && <ErrorBanner message={error} onRetry={() => void loadAutomations()} />}
+
+      <WorkflowEditor />
 
       <div className="flex-1 overflow-y-auto">
         {loading ? (

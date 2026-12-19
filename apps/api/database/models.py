@@ -919,6 +919,85 @@ class FactoryRun(UUIDTimestampMixin, Base):
     scope: Mapped[str] = mapped_column(String(64), nullable=False, default="factory")
 
 
+class DurableWorkflow(UUIDTimestampMixin, Base):
+    """Persisted Phase 6 durable workflow execution (Temporal/DB-backed)."""
+
+    __tablename__ = "durable_workflows"
+    __table_args__ = (
+        Index("ix_durable_workflows_owner_created", "owner_id", "created_at"),
+    )
+
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    execution_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    workflow_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    category: Mapped[str] = mapped_column(String(32), nullable=False, default="long_running")
+    current_stage: Mapped[str] = mapped_column(String(128), nullable=False, default="init")
+    progress_pct: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    checkpoint_json: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+    pending_actions_json: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
+    completed_actions_json: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
+    failures_json: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, nullable=False, default=list)
+    stage_attempts_json: Mapped[dict[str, int]] = mapped_column(JSONType, nullable=False, default=dict)
+    pause_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    approval_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    backend: Mapped[str] = mapped_column(String(32), nullable=False, default="durable_db")
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    status: Mapped[str] = mapped_column(String(64), nullable=False, default="pending", index=True)
+    scope: Mapped[str] = mapped_column(String(64), nullable=False, default="workflow")
+
+
+class SavedWorkflow(UUIDTimestampMixin, Base):
+    """Saved visual React Flow workflow definition (Step 6.7)."""
+
+    __tablename__ = "saved_workflows"
+
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    workflow_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    category: Mapped[str] = mapped_column(String(32), nullable=False, default="long_running")
+    definition_json: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+    trigger_type: Mapped[str] = mapped_column(String(32), nullable=False, default="one_time")
+    trigger_config_json: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    status: Mapped[str] = mapped_column(String(64), nullable=False, default="active", index=True)
+    scope: Mapped[str] = mapped_column(String(64), nullable=False, default="workflow")
+
+
+class WorkflowSchedule(UUIDTimestampMixin, Base):
+    """Persisted multi-trigger workflow schedule (Step 6.6)."""
+
+    __tablename__ = "workflow_schedules"
+
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    schedule_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    workflow_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    workflow_type: Mapped[str] = mapped_column(String(128), nullable=False, default="scheduled_task")
+    trigger_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    config_json: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+    triggered_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_triggered_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    status: Mapped[str] = mapped_column(String(64), nullable=False, default="active", index=True)
+    scope: Mapped[str] = mapped_column(String(64), nullable=False, default="workflow")
+
+
 __all__ = [
     "Agent",
     "AgentRun",
@@ -928,6 +1007,7 @@ __all__ = [
     "Base",
     "Budget",
     "Conversation",
+    "DurableWorkflow",
     "Execution",
     "FactoryRun",
     "JSONType",
@@ -939,6 +1019,7 @@ __all__ = [
     "OrchestrationRun",
     "PermissionPolicy",
     "Project",
+    "SavedWorkflow",
     "Session",
     "Task",
     "TaskDependency",
@@ -946,5 +1027,6 @@ __all__ = [
     "UTCDateTime",
     "UUIDTimestampMixin",
     "User",
+    "WorkflowSchedule",
     "utc_now",
 ]

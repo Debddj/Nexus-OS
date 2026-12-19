@@ -1771,4 +1771,67 @@ export const api = {
       return normalizeOrchestrationRun(data)
     },
   },
+
+  // Durable Workflows & Visual Automation (Phase 6)
+  workflows: {
+    listExecutions: async (limit = 25): Promise<Record<string, unknown>[]> => {
+      const data = await fetchApi<unknown>(`/workflows/executions?limit=${limit}`)
+      return Array.isArray(data) ? (data as Record<string, unknown>[]) : []
+    },
+    startExecution: async (payload: {
+      workflow_type: string
+      category?: string
+      stages?: string[]
+      approval_stages?: string[]
+    }): Promise<Record<string, unknown>> => {
+      return fetchApi<Record<string, unknown>>('/workflows/executions', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      })
+    },
+    pauseExecution: async (executionId: string, reason = 'Manual pause'): Promise<Record<string, unknown>> => {
+      return fetchApi<Record<string, unknown>>(
+        `/workflows/executions/${encodeURIComponent(executionId)}/pause`,
+        { method: 'POST', body: JSON.stringify({ reason }) }
+      )
+    },
+    resumeExecution: async (
+      executionId: string,
+      payload: { approved?: boolean; human_input?: Record<string, unknown> } = {}
+    ): Promise<Record<string, unknown>> => {
+      return fetchApi<Record<string, unknown>>(
+        `/workflows/executions/${encodeURIComponent(executionId)}/resume`,
+        { method: 'POST', body: JSON.stringify(payload) }
+      )
+    },
+    recoverInterrupted: async (): Promise<Record<string, unknown>[]> => {
+      const data = await fetchApi<unknown>('/workflows/recover', { method: 'POST' })
+      return Array.isArray(data) ? (data as Record<string, unknown>[]) : []
+    },
+    saveDefinition: async (def: Record<string, unknown>): Promise<Record<string, unknown>> => {
+      return fetchApi<Record<string, unknown>>('/workflows/definitions', {
+        method: 'POST',
+        body: JSON.stringify(def),
+      })
+    },
+    listDefinitions: async (): Promise<Record<string, unknown>[]> => {
+      const data = await fetchApi<unknown>('/workflows/definitions')
+      return Array.isArray(data) ? (data as Record<string, unknown>[]) : []
+    },
+    listSchedules: async (): Promise<Record<string, unknown>[]> => {
+      const data = await fetchApi<unknown>('/workflows/schedules')
+      return Array.isArray(data) ? (data as Record<string, unknown>[]) : []
+    },
+    createSchedule: async (payload: {
+      workflow_id: string
+      workflow_type?: string
+      trigger_type: string
+      config?: Record<string, unknown>
+    }): Promise<Record<string, unknown>> => {
+      return fetchApi<Record<string, unknown>>('/workflows/schedules', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      })
+    },
+  },
 }

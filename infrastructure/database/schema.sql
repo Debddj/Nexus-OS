@@ -578,3 +578,73 @@ CREATE INDEX IF NOT EXISTS ix_factory_runs_owner_id ON factory_runs(owner_id);
 CREATE INDEX IF NOT EXISTS ix_factory_runs_run_id ON factory_runs(run_id);
 CREATE INDEX IF NOT EXISTS ix_factory_runs_status ON factory_runs(status);
 CREATE INDEX IF NOT EXISTS ix_factory_runs_owner_created ON factory_runs(owner_id, created_at);
+
+-- ── Phase 6: Durable Workflows & Visual Automations ──────────────────────────
+CREATE TABLE IF NOT EXISTS durable_workflows (
+    id UUID PRIMARY KEY,
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    execution_id VARCHAR(128) NOT NULL UNIQUE,
+    workflow_type VARCHAR(128) NOT NULL,
+    category VARCHAR(32) NOT NULL DEFAULT 'long_running',
+    current_stage VARCHAR(128) NOT NULL DEFAULT 'init',
+    progress_pct DOUBLE PRECISION NOT NULL DEFAULT 0,
+    checkpoint_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    pending_actions_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    completed_actions_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    failures_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    stage_attempts_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    pause_reason TEXT,
+    approval_id VARCHAR(128),
+    backend VARCHAR(32) NOT NULL DEFAULT 'durable_db',
+    metadata_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    started_at TIMESTAMPTZ,
+    status VARCHAR(64) NOT NULL DEFAULT 'pending',
+    scope VARCHAR(64) NOT NULL DEFAULT 'workflow',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_durable_workflows_owner_id ON durable_workflows(owner_id);
+CREATE INDEX IF NOT EXISTS ix_durable_workflows_execution_id ON durable_workflows(execution_id);
+CREATE INDEX IF NOT EXISTS ix_durable_workflows_status ON durable_workflows(status);
+CREATE INDEX IF NOT EXISTS ix_durable_workflows_owner_created ON durable_workflows(owner_id, created_at);
+
+CREATE TABLE IF NOT EXISTS saved_workflows (
+    id UUID PRIMARY KEY,
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    workflow_id VARCHAR(128) NOT NULL UNIQUE,
+    name VARCHAR(200) NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    category VARCHAR(32) NOT NULL DEFAULT 'long_running',
+    definition_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    trigger_type VARCHAR(32) NOT NULL DEFAULT 'one_time',
+    trigger_config_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    status VARCHAR(64) NOT NULL DEFAULT 'active',
+    scope VARCHAR(64) NOT NULL DEFAULT 'workflow',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_saved_workflows_owner_id ON saved_workflows(owner_id);
+CREATE INDEX IF NOT EXISTS ix_saved_workflows_workflow_id ON saved_workflows(workflow_id);
+CREATE INDEX IF NOT EXISTS ix_saved_workflows_status ON saved_workflows(status);
+
+CREATE TABLE IF NOT EXISTS workflow_schedules (
+    id UUID PRIMARY KEY,
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    schedule_id VARCHAR(128) NOT NULL UNIQUE,
+    workflow_id VARCHAR(128) NOT NULL,
+    workflow_type VARCHAR(128) NOT NULL DEFAULT 'scheduled_task',
+    trigger_type VARCHAR(32) NOT NULL,
+    config_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    triggered_count INTEGER NOT NULL DEFAULT 0,
+    last_triggered_at TIMESTAMPTZ,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    status VARCHAR(64) NOT NULL DEFAULT 'active',
+    scope VARCHAR(64) NOT NULL DEFAULT 'workflow',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_workflow_schedules_owner_id ON workflow_schedules(owner_id);
+CREATE INDEX IF NOT EXISTS ix_workflow_schedules_schedule_id ON workflow_schedules(schedule_id);
+CREATE INDEX IF NOT EXISTS ix_workflow_schedules_workflow_id ON workflow_schedules(workflow_id);
+CREATE INDEX IF NOT EXISTS ix_workflow_schedules_status ON workflow_schedules(status);

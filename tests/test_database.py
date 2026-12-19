@@ -22,6 +22,7 @@ from database import (
     Budget,
     Conversation,
     DatabaseManager,
+    DurableWorkflow,
     Execution,
     FactoryRun,
     Message,
@@ -32,11 +33,13 @@ from database import (
     OrchestrationRun,
     PermissionPolicy,
     Project,
+    SavedWorkflow,
     Session,
     Task,
     TaskDependency,
     ToolExecution,
     User,
+    WorkflowSchedule,
     db_manager,
     get_db,
 )
@@ -83,7 +86,15 @@ PHASE5_TABLES = {
     "factory_runs",
 }
 
-EXPECTED_TABLES = PHASE1_TABLES | PHASE2_TABLES | PHASE3_TABLES | PHASE4_TABLES | PHASE5_TABLES
+PHASE6_TABLES = {
+    "durable_workflows",
+    "saved_workflows",
+    "workflow_schedules",
+}
+
+EXPECTED_TABLES = (
+    PHASE1_TABLES | PHASE2_TABLES | PHASE3_TABLES | PHASE4_TABLES | PHASE5_TABLES | PHASE6_TABLES
+)
 
 ALL_MODELS = [
     User,
@@ -108,6 +119,9 @@ ALL_MODELS = [
     OrchestrationRun,
     OrchestrationCheckpoint,
     FactoryRun,
+    DurableWorkflow,
+    SavedWorkflow,
+    WorkflowSchedule,
 ]
 
 
@@ -503,6 +517,28 @@ async def test_crud_all_13_models_with_utc_timestamps_and_uuids(tmp_path: Path) 
                 workspace_path="/workspaces/projects/sample-app",
                 status="completed",
             )
+            durable_wf = DurableWorkflow(
+                owner_id=user.id,
+                execution_id="dwf_db_test_001",
+                workflow_type="software_development",
+                category="long_running",
+                current_stage="completed",
+                progress_pct=100.0,
+                status="completed",
+            )
+            saved_wf = SavedWorkflow(
+                owner_id=user.id,
+                workflow_id="wf_db_test_001",
+                name="Daily Summary",
+                status="active",
+            )
+            wf_sched = WorkflowSchedule(
+                owner_id=user.id,
+                schedule_id="sch_db_test_001",
+                workflow_id="wf_db_test_001",
+                trigger_type="repeating",
+                status="active",
+            )
             s.add_all(
                 [
                     artifact,
@@ -517,6 +553,9 @@ async def test_crud_all_13_models_with_utc_timestamps_and_uuids(tmp_path: Path) 
                     orch_run,
                     orch_ckpt,
                     factory_run,
+                    durable_wf,
+                    saved_wf,
+                    wf_sched,
                 ]
             )
 
@@ -551,6 +590,18 @@ def test_alembic_upgrade_and_downgrade_sqlite(tmp_path: Path, monkeypatch: pytes
     try:
         inspector = inspect(sync_engine)
         assert EXPECTED_TABLES.issubset(set(inspector.get_table_names()))
+    finally:
+        sync_engine.dispose()
+
+    command.downgrade(alembic_cfg, "0005_phase5_software_factory")
+
+    sync_engine = create_engine(sync_url)
+    try:
+        inspector = inspect(sync_engine)
+        tables_after_p6_downgrade = set(inspector.get_table_names()) - {"alembic_version"}
+        assert tables_after_p6_downgrade == (
+            PHASE1_TABLES | PHASE2_TABLES | PHASE3_TABLES | PHASE4_TABLES | PHASE5_TABLES
+        )
     finally:
         sync_engine.dispose()
 

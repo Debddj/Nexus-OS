@@ -21,6 +21,7 @@ from . import (
     settings,
     terminal,
     tools,
+    workflows,
 )
 
 __all__ = [
@@ -44,4 +45,5 @@ __all__ = [
     "settings",
     "terminal",
     "tools",
+    "workflows",
 ]
