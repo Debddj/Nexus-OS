@@ -20,6 +20,8 @@ from packages.provider_adapters.litellm_gateway import LiteLLMGatewayAdapter
 from packages.provider_adapters.providers import (
     PROVIDER_MODEL_CATALOG,
     AnthropicAdapter,
+    GeminiAdapter,
+    NvidiaAdapter,
     OllamaAdapter,
     OpenAIAdapter,
 )
@@ -28,12 +30,14 @@ __all__ = [
     "PROVIDER_MODEL_CATALOG",
     "AnthropicAdapter",
     "ChatMessage",
+    "GeminiAdapter",
     "HealthStatusLiteral",
     "LiteLLMGatewayAdapter",
     "ModelProvider",
     "ModelRequest",
     "ModelResponse",
     "ModelStreamChunk",
+    "NvidiaAdapter",
     "OllamaAdapter",
     "OpenAIAdapter",
     "ProviderAuthenticationError",

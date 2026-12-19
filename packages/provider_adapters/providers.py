@@ -170,6 +170,146 @@ PROVIDER_MODEL_CATALOG: dict[str, dict[str, dict[str, Any]]] = {
             "cost_per_1k_output": 0.0,
         },
     },
+    "nvidia": {
+        "kimi-k3.1-pro": {
+            "model_name": "moonshotai/kimi-k3.1-pro",
+            "litellm_model": "openai/moonshotai/kimi-k3.1-pro",
+            "context_window": 200000,
+            "capabilities": ["chat", "coding", "reasoning", "tool_calling", "structured_output"],
+            "supports_streaming": True,
+            "supports_vision": False,
+            "supports_structured_output": True,
+            "is_local": False,
+            "priority": 1,
+            "cost_per_1k_input": 0.0,
+            "cost_per_1k_output": 0.0,
+        },
+        "minimax-m3.1-flash": {
+            "model_name": "minimaxai/minimax-m3.1-flash",
+            "litellm_model": "openai/minimaxai/minimax-m3.1-flash",
+            "context_window": 128000,
+            "capabilities": ["chat", "coding", "reasoning", "tool_calling", "structured_output"],
+            "supports_streaming": True,
+            "supports_vision": False,
+            "supports_structured_output": True,
+            "is_local": False,
+            "priority": 2,
+            "cost_per_1k_input": 0.0,
+            "cost_per_1k_output": 0.0,
+        },
+        "nemotron-3-ultra-550b": {
+            "model_name": "nvidia/nemotron-3-ultra-550b-a55b",
+            "litellm_model": "openai/nvidia/nemotron-3-ultra-550b-a55b",
+            "context_window": 128000,
+            "capabilities": ["chat", "coding", "reasoning", "tool_calling", "structured_output"],
+            "supports_streaming": True,
+            "supports_vision": False,
+            "supports_structured_output": True,
+            "is_local": False,
+            "cost_per_1k_input": 0.0,
+            "cost_per_1k_output": 0.0,
+        },
+        "nemotron-3.5-super-vl-120b": {
+            "model_name": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+            "litellm_model": "openai/nvidia/nemotron-3.5-super-vl-120b-a12b",
+            "context_window": 128000,
+            "capabilities": ["chat", "coding", "reasoning", "vision", "tool_calling"],
+            "supports_streaming": True,
+            "supports_vision": True,
+            "supports_structured_output": True,
+            "is_local": False,
+            "cost_per_1k_input": 0.0,
+            "cost_per_1k_output": 0.0,
+        },
+        "nemotron-3.5-lightning-30b": {
+            "model_name": "nvidia/nemotron-3.5-lightning-30b-a3b",
+            "litellm_model": "openai/nvidia/nemotron-3.5-lightning-30b-a3b",
+            "context_window": 128000,
+            "capabilities": ["chat", "coding", "reasoning", "tool_calling"],
+            "supports_streaming": True,
+            "supports_vision": False,
+            "supports_structured_output": True,
+            "is_local": False,
+            "cost_per_1k_input": 0.0,
+            "cost_per_1k_output": 0.0,
+        },
+    },
+    "gemini": {
+        "gemini-4-hydrogen": {
+            "model_name": "gemini-4-hydrogen",
+            "litellm_model": "gemini/gemini-4-hydrogen",
+            "context_window": 1000000,
+            "capabilities": ["chat", "coding", "reasoning", "vision", "tool_calling", "structured_output"],
+            "supports_streaming": True,
+            "supports_vision": True,
+            "supports_structured_output": True,
+            "is_local": False,
+            "priority": 1,
+            "cost_per_1k_input": 0.0,
+            "cost_per_1k_output": 0.0,
+        },
+        "gemini-helium": {
+            "model_name": "gemini-helium",
+            "litellm_model": "gemini/gemini-helium",
+            "context_window": 1000000,
+            "capabilities": ["chat", "coding", "reasoning", "vision", "tool_calling", "structured_output"],
+            "supports_streaming": True,
+            "supports_vision": True,
+            "supports_structured_output": True,
+            "is_local": False,
+            "priority": 2,
+            "cost_per_1k_input": 0.0,
+            "cost_per_1k_output": 0.0,
+        },
+        "gemini-3.1-flash-lite": {
+            "model_name": "gemini-3.1-flash-lite",
+            "litellm_model": "gemini/gemini-3.1-flash-lite",
+            "context_window": 1000000,
+            "capabilities": ["chat", "coding", "tool_calling", "structured_output"],
+            "supports_streaming": True,
+            "supports_vision": True,
+            "supports_structured_output": True,
+            "is_local": False,
+            "cost_per_1k_input": 0.0,
+            "cost_per_1k_output": 0.0,
+        },
+        "gemini-3.5-flash-lite": {
+            "model_name": "gemini-3.5-flash-lite",
+            "litellm_model": "gemini/gemini-3.5-flash-lite",
+            "context_window": 1000000,
+            "capabilities": ["chat", "coding", "tool_calling", "structured_output"],
+            "supports_streaming": True,
+            "supports_vision": True,
+            "supports_structured_output": True,
+            "is_local": False,
+            "cost_per_1k_input": 0.0,
+            "cost_per_1k_output": 0.0,
+        },
+        "gemini-3-flash-preview": {
+            "model_name": "gemini-3-flash-preview",
+            "litellm_model": "gemini/gemini-3-flash-preview",
+            "context_window": 1000000,
+            "capabilities": ["chat", "coding", "reasoning", "vision", "tool_calling", "structured_output"],
+            "supports_streaming": True,
+            "supports_vision": True,
+            "supports_structured_output": True,
+            "is_local": False,
+            "cost_per_1k_input": 0.0,
+            "cost_per_1k_output": 0.0,
+        },
+        "gemini-2.5-flash": {
+            "model_name": "gemini-2.5-flash",
+            "litellm_model": "gemini/gemini-2.5-flash",
+            "context_window": 1000000,
+            "capabilities": ["chat", "coding", "reasoning", "vision", "tool_calling", "structured_output"],
+            "supports_streaming": True,
+            "supports_vision": True,
+            "supports_structured_output": True,
+            "is_local": False,
+            "cost_per_1k_input": 0.0,
+            "cost_per_1k_output": 0.0,
+        },
+    },
 }
 
 
@@ -538,5 +678,228 @@ class OllamaAdapter(_BaseGatewayBackedAdapter):
             )
         return self._build_static_capabilities(
             verified=False,
+            metadata={"health_status": health.status, "base_url": self.base_url},
+        )
+
+
+class NvidiaAdapter(_BaseGatewayBackedAdapter):
+    """NVIDIA NIM OpenAI-compatible provider adapter (free-tier cloud models)."""
+
+    provider_name = "nvidia"
+    is_local = False
+
+    def __init__(
+        self,
+        *,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        gateway: LiteLLMGatewayAdapter | None = None,
+        http_client: httpx.AsyncClient | None = None,
+        timeout_seconds: float = 30.0,
+    ) -> None:
+        super().__init__(gateway=gateway, http_client=http_client, timeout_seconds=timeout_seconds)
+        self.api_key = (api_key if api_key is not None else os.getenv("NVIDIA_API_KEY", "")).strip()
+        self.base_url = (
+            base_url or os.getenv("NVIDIA_BASE_URL") or "https://integrate.api.nvidia.com/v1"
+        ).rstrip("/")
+
+    def _resolve_model(self, model: str) -> str:
+        entry = PROVIDER_MODEL_CATALOG["nvidia"].get(model)
+        if entry:
+            return str(entry["model_name"])
+        return model
+
+    async def generate(self, request: ModelRequest) -> ModelResponse:
+        if not self.api_key:
+            return await super().generate(request)
+        model_id = self._resolve_model(request.model)
+        payload: dict[str, Any] = {
+            "model": model_id,
+            "messages": request.normalized_messages(),
+            "temperature": request.temperature,
+        }
+        if request.max_tokens is not None:
+            payload["max_tokens"] = request.max_tokens
+        headers = {"Authorization": f"Bearer {self.api_key}"}
+        start = time.perf_counter()
+        async with httpx.AsyncClient(timeout=request.timeout_seconds or self.timeout_seconds) as client:
+            resp = await client.post(f"{self.base_url}/chat/completions", headers=headers, json=payload)
+        resp.raise_for_status()
+        data = resp.json()
+        msg = (data.get("choices") or [{}])[0].get("message") or {}
+        content = str(msg.get("content") or msg.get("reasoning_content") or "")
+        usage = data.get("usage") or {}
+        return ModelResponse(
+            model=model_id,
+            provider=self.provider_name,
+            content=content,
+            prompt_tokens=int(usage.get("prompt_tokens") or 0),
+            completion_tokens=int(usage.get("completion_tokens") or 0),
+            total_tokens=int(usage.get("total_tokens") or 0),
+            latency_ms=round((time.perf_counter() - start) * 1000.0, 2),
+            raw=data,
+        )
+
+    async def health_check(self) -> ProviderHealth:
+        if not self.api_key or "your-" in self.api_key.lower():
+            return ProviderHealth(
+                provider=self.provider_name,
+                status="unconfigured",
+                error="NVIDIA_API_KEY is not configured",
+            )
+        start = time.perf_counter()
+        try:
+            resp = await self._http_get(
+                f"{self.base_url}/models",
+                headers={"Authorization": f"Bearer {self.api_key}"},
+            )
+            latency_ms = round((time.perf_counter() - start) * 1000.0, 2)
+            if resp.status_code == 200:
+                models = [str(m["id"]) for m in (resp.json().get("data") or []) if m.get("id")]
+                return ProviderHealth(
+                    provider=self.provider_name,
+                    status="online",
+                    latency_ms=latency_ms,
+                    available_models=models,
+                )
+            return ProviderHealth(
+                provider=self.provider_name,
+                status="degraded",
+                latency_ms=latency_ms,
+                error=f"NVIDIA NIM probe returned HTTP {resp.status_code}",
+            )
+        except httpx.HTTPError as exc:
+            return ProviderHealth(
+                provider=self.provider_name,
+                status="offline",
+                latency_ms=round((time.perf_counter() - start) * 1000.0, 2),
+                error=str(exc),
+            )
+
+    async def get_capabilities(self) -> ProviderCapabilities:
+        health = await self.health_check()
+        return self._build_static_capabilities(
+            models=health.available_models if health.status == "online" and health.available_models else None,
+            verified=health.status == "online",
+            metadata={"health_status": health.status, "base_url": self.base_url},
+        )
+
+
+class GeminiAdapter(_BaseGatewayBackedAdapter):
+    """Google Gemini API provider adapter (free-tier generateContent API)."""
+
+    provider_name = "gemini"
+    is_local = False
+
+    def __init__(
+        self,
+        *,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        gateway: LiteLLMGatewayAdapter | None = None,
+        http_client: httpx.AsyncClient | None = None,
+        timeout_seconds: float = 30.0,
+    ) -> None:
+        super().__init__(gateway=gateway, http_client=http_client, timeout_seconds=timeout_seconds)
+        self.api_key = (api_key if api_key is not None else os.getenv("GEMINI_API_KEY", "")).strip()
+        self.base_url = (
+            base_url or os.getenv("GEMINI_BASE_URL") or "https://generativelanguage.googleapis.com/v1beta"
+        ).rstrip("/")
+
+    def _resolve_model(self, model: str) -> str:
+        entry = PROVIDER_MODEL_CATALOG["gemini"].get(model)
+        if entry:
+            return str(entry["model_name"])
+        return model.removeprefix("gemini/")
+
+    async def generate(self, request: ModelRequest) -> ModelResponse:
+        if not self.api_key:
+            return await super().generate(request)
+        model_id = self._resolve_model(request.model)
+        contents: list[dict[str, Any]] = []
+        system_texts: list[str] = []
+        for msg in request.normalized_messages():
+            role = str(msg.get("role") or "user")
+            text = str(msg.get("content") or "")
+            if role == "system":
+                system_texts.append(text)
+            else:
+                g_role = "model" if role == "assistant" else "user"
+                contents.append({"role": g_role, "parts": [{"text": text}]})
+
+        body: dict[str, Any] = {
+            "contents": contents or [{"role": "user", "parts": [{"text": request.prompt or ""}]}],
+            "generationConfig": {"temperature": request.temperature},
+        }
+        if request.max_tokens is not None:
+            body["generationConfig"]["maxOutputTokens"] = request.max_tokens
+        if system_texts:
+            body["systemInstruction"] = {"parts": [{"text": "\n\n".join(system_texts)}]}
+
+        start = time.perf_counter()
+        url = f"{self.base_url}/models/{model_id}:generateContent"
+        async with httpx.AsyncClient(timeout=request.timeout_seconds or self.timeout_seconds) as client:
+            resp = await client.post(url, params={"key": self.api_key}, json=body)
+        resp.raise_for_status()
+        data = resp.json()
+        cands = data.get("candidates") or []
+        parts = (cands[0].get("content", {}).get("parts") or []) if cands else []
+        content = "".join(str(p.get("text") or "") for p in parts)
+        usage = data.get("usageMetadata") or {}
+        prompt_t = int(usage.get("promptTokenCount") or 0)
+        comp_t = int(usage.get("candidatesTokenCount") or 0)
+        return ModelResponse(
+            model=model_id,
+            provider=self.provider_name,
+            content=content,
+            prompt_tokens=prompt_t,
+            completion_tokens=comp_t,
+            total_tokens=int(usage.get("totalTokenCount") or (prompt_t + comp_t)),
+            latency_ms=round((time.perf_counter() - start) * 1000.0, 2),
+            raw=data,
+        )
+
+    async def health_check(self) -> ProviderHealth:
+        if not self.api_key or "your-" in self.api_key.lower():
+            return ProviderHealth(
+                provider=self.provider_name,
+                status="unconfigured",
+                error="GEMINI_API_KEY is not configured",
+            )
+        start = time.perf_counter()
+        try:
+            resp = await self._http_get(f"{self.base_url}/models?key={self.api_key}")
+            latency_ms = round((time.perf_counter() - start) * 1000.0, 2)
+            if resp.status_code == 200:
+                models = [
+                    str(m["name"]).removeprefix("models/")
+                    for m in (resp.json().get("models") or [])
+                    if "generateContent" in (m.get("supportedGenerationMethods") or [])
+                ]
+                return ProviderHealth(
+                    provider=self.provider_name,
+                    status="online",
+                    latency_ms=latency_ms,
+                    available_models=models,
+                )
+            return ProviderHealth(
+                provider=self.provider_name,
+                status="degraded",
+                latency_ms=latency_ms,
+                error=f"Gemini probe returned HTTP {resp.status_code}",
+            )
+        except httpx.HTTPError as exc:
+            return ProviderHealth(
+                provider=self.provider_name,
+                status="offline",
+                latency_ms=round((time.perf_counter() - start) * 1000.0, 2),
+                error=str(exc),
+            )
+
+    async def get_capabilities(self) -> ProviderCapabilities:
+        health = await self.health_check()
+        return self._build_static_capabilities(
+            models=health.available_models if health.status == "online" and health.available_models else None,
+            verified=health.status == "online",
             metadata={"health_status": health.status, "base_url": self.base_url},
         )
