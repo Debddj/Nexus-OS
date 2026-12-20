@@ -132,6 +132,14 @@ class RepositoryIndexer:
                     break
         return found
 
+    @staticmethod
+    def _relative_posix(path: Path, root: Path) -> str:
+        """Render a hit path relative to ``root`` so ripgrep and Python agree."""
+        try:
+            return path.resolve().relative_to(root).as_posix()
+        except ValueError:
+            return path.as_posix()
+
     def scan(self, root: Path) -> dict[str, Any]:
         root = root.resolve()
         files = self._iter_files(root)
@@ -180,18 +188,30 @@ class RepositoryIndexer:
         """Exact search using ripgrep when installed, otherwise Python fallback."""
         root = root.resolve()
         if shutil.which("rg"):
+            # --null emits "path\0line:text" so Windows drive letters (and any
+            # colons inside the path) are never mistaken for the line separator.
             proc = subprocess.run(
-                ["rg", "--line-number", "--fixed-strings", "--max-count", "5", query, str(root)],
+                ["rg", "--null", "--line-number", "--fixed-strings", "--max-count", "5", query, str(root)],
                 capture_output=True,
                 text=True,
                 timeout=15,
                 check=False,
             )
             hits: list[dict[str, Any]] = []
-            for line in proc.stdout.splitlines()[:max_hits]:
-                parts = line.split(":", 2)
-                if len(parts) == 3:
-                    hits.append({"path": parts[0], "line": int(parts[1]) if parts[1].isdigit() else 0, "text": parts[2][:240]})
+            for line in proc.stdout.splitlines():
+                path_part, sep, remainder = line.partition("\0")
+                if not sep:
+                    continue
+                line_part, _, text = remainder.partition(":")
+                hits.append(
+                    {
+                        "path": self._relative_posix(Path(path_part), root),
+                        "line": int(line_part) if line_part.isdigit() else 0,
+                        "text": text[:240],
+                    }
+                )
+                if len(hits) >= max_hits:
+                    break
             return hits
 
         hits = []
