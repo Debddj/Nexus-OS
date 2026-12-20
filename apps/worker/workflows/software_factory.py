@@ -187,6 +187,7 @@ class SoftwareFactoryRunner:
                     wave_tasks,
                     _exec,
                     conflicts=conflicts,
+                    run_id=run_id,
                 )
                 for t in wave_tasks:
                     changed, err, branch = wave_results[t.task_id]
@@ -199,7 +200,9 @@ class SoftwareFactoryRunner:
                 if escalation_reason:
                     break
         finally:
-            wt_mgr.cleanup_all_worktrees()
+            # Policy-driven cleanup: only successfully merged worktrees are removed.
+            # Failed, conflicted, and cancelled worktrees are retained for inspection.
+            wt_mgr.finalize_run(run_id)
 
         # Step 5.9 — Real Automated Testing
         test_summary = self.test_runner.run_all_applicable(workspace)

@@ -29,7 +29,11 @@ from packages.execution_runtime import (
 
 @pytest.mark.asyncio
 async def test_improvement1_and_5_unified_runtime_and_resource_scheduler() -> None:
-    rm = ResourceManager(max_concurrent_model_requests=1, max_active_sandboxes=1)
+    rm = ResourceManager(
+        max_concurrent_model_requests=1,
+        max_active_sandboxes=1,
+        max_cpu_load_pct=101.0,
+    )
     mgr = UnifiedExecutionManager(resource_manager=rm)
 
     async def _agent_handler(req: ExecutionRequest) -> dict:

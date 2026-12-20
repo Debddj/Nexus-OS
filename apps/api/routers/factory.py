@@ -4,17 +4,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from apps.worker.workflows.artifact_manager import ProjectArtifactManager
+from apps.worker.workflows.background_jobs import BackgroundJobQueue
+from apps.worker.workflows.factory_job_runner import run_factory_job
+from apps.worker.workflows.repo_indexer import RepositoryIndexer
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.worker.workflows.artifact_manager import ProjectArtifactManager
-from apps.worker.workflows.background_jobs import BackgroundJobQueue
-from apps.worker.workflows.repo_indexer import RepositoryIndexer
-
 try:
     from auth.dependencies import AuthContext, get_current_auth
-    from config import settings
     from database import get_db
     from schemas.factory import (
         AgentRegistryEntryResponse,
@@ -31,7 +30,6 @@ try:
     )
 except ImportError:  # pragma: no cover
     from apps.api.auth.dependencies import AuthContext, get_current_auth
-    from apps.api.config import settings
     from apps.api.database import get_db
     from apps.api.schemas.factory import (
         AgentRegistryEntryResponse,
@@ -63,6 +61,7 @@ async def _emit_job_event(event_type: str, job) -> None:
 
 
 _job_queue = BackgroundJobQueue(event_callback=_emit_job_event)
+_job_queue.register_handler("software_factory", run_factory_job)
 
 
 @router.get("/registry", response_model=list[AgentRegistryEntryResponse])
@@ -154,31 +153,10 @@ async def enqueue_factory_run(
     request: FactoryRunCreateRequest,
     auth: AuthContext = Depends(get_current_auth),
 ) -> dict:
-    """Stage 9: enqueue a software factory job out of the API request cycle."""
-    from apps.worker.workflows.software_factory import SoftwareFactoryRunner
-
-    async def _run_job(job):
-        ws_root = Path(settings.NEXUS_WORKSPACES_ROOT).resolve()
-        ws = ws_root / f"bg-{job.job_id}"
-        res = await SoftwareFactoryRunner(
-            registry=get_factory_registry(),
-            max_repairs=request.max_repairs,
-        ).run(
-            project_name=request.project_name,
-            request=request.request,
-            workspace_path=ws,
-            pause_for_prd_review=request.pause_for_prd_review,
-        )
-        art = _artifact_manager.register_and_archive(
-            project_name=request.project_name,
-            workspace_path=ws,
-        )
-        return {"run_id": res.run_id, "status": res.status, "artifact_id": art.artifact_id}
-
+    """Stage 9: enqueue a durable software factory job out of the API request cycle."""
     job = await _job_queue.enqueue(
         job_type="software_factory",
         payload=request.model_dump(),
-        handler=_run_job,
         owner_id=str(auth.user.id),
     )
     return job.model_dump(mode="json")

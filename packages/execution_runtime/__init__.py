@@ -8,8 +8,10 @@ from packages.execution_runtime.execution_result import ExecutionResult
 from packages.execution_runtime.policy_engine import PolicyDecision, PolicyEngine
 from packages.execution_runtime.resource_manager import (
     ResourceAdmission,
+    ResourceLease,
     ResourceManager,
     ResourceSnapshot,
+    ResourceUnavailableError,
 )
 
 __all__ = [
@@ -20,8 +22,10 @@ __all__ = [
     "PolicyDecision",
     "PolicyEngine",
     "ResourceAdmission",
+    "ResourceLease",
     "ResourceManager",
     "ResourceSnapshot",
+    "ResourceUnavailableError",
     "RuntimeEvent",
     "RuntimeEventHandler",
     "UnifiedExecutionManager",

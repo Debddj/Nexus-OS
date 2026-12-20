@@ -45,8 +45,8 @@ class Settings(BaseSettings):
     # Qdrant
     QDRANT_URL: str = "http://localhost:6333"
 
-    # RabbitMQ / Celery
-    CELERY_BROKER_URL: str = "amqp://nexus:nexus_rabbit_dev@localhost:5672//"
+    # Celery broker (Redis is the default broker; RabbitMQ is not provisioned)
+    CELERY_BROKER_URL: str = "redis://localhost:6379/0"
 
     # LiteLLM & Model Routing (Phase 2)
     LITELLM_BASE_URL: str = "http://localhost:4000"

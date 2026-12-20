@@ -28,13 +28,30 @@ from apps.worker.workflows.factory_agents import (
     ProjectPlannerAgent,
     SecurityAuditorAgent,
 )
+from apps.worker.workflows.job_store import (
+    InMemoryJobStore,
+    JobStore,
+    SQLiteJobStore,
+)
+from apps.worker.workflows.knowledge_store import (
+    InMemoryProjectKnowledgeStore,
+    JsonProjectKnowledgeStore,
+    ProjectKnowledgeSnapshot,
+    ProjectKnowledgeStore,
+)
 from apps.worker.workflows.language_adapters import (
     LANGUAGE_ADAPTERS,
     LanguageAdapter,
     detect_project_languages,
     run_adapter_command,
 )
-from apps.worker.workflows.parallel_execution import WorktreeWorkspaceManager
+from apps.worker.workflows.parallel_execution import (
+    WorkspaceRetentionPolicy,
+    WorktreeRecord,
+    WorktreeStatus,
+    WorktreeWorkspaceManager,
+)
+from apps.worker.workflows.project_knowledge import ProjectKnowledgeIndex
 from apps.worker.workflows.repo_indexer import RepositoryIndexer
 from apps.worker.workflows.software_factory import FactoryRunResult, SoftwareFactoryRunner
 from apps.worker.workflows.testing_runner import FactoryTestRunner
@@ -58,14 +75,22 @@ __all__ = [
     "FactoryTestRunner",
     "FailureDiagnostic",
     "FileConflict",
+    "InMemoryJobStore",
+    "InMemoryProjectKnowledgeStore",
+    "JsonProjectKnowledgeStore",
+    "JobStore",
     "LanguageAdapter",
     "ProductManagerAgent",
     "ProductRequirementsDoc",
     "ProjectArtifactManager",
+    "ProjectKnowledgeIndex",
+    "ProjectKnowledgeSnapshot",
+    "ProjectKnowledgeStore",
     "ProjectPlannerAgent",
     "RepairAttempt",
     "RepositoryIndexer",
     "ReviewFinding",
+    "SQLiteJobStore",
     "SecurityAuditReport",
     "SecurityAuditorAgent",
     "SoftwareFactoryRunner",
@@ -73,7 +98,10 @@ __all__ = [
     "TestCategory",
     "TestRunSummary",
     "TestSuiteResult",
+    "WorktreeRecord",
+    "WorktreeStatus",
     "WorktreeWorkspaceManager",
+    "WorkspaceRetentionPolicy",
     "detect_project_languages",
     "run_adapter_command",
 ]

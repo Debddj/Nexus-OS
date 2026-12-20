@@ -71,6 +71,7 @@ class DynamicAgentExecutor:
         timeout_seconds: float | None = None,
         max_validation_retries: int = 1,
         fallback_fn: Callable[[], T | Any] | None = None,
+        correlation_id: str | None = None,
     ) -> AgentExecutionResult[T]:
         resolved = self.factory.load(
             agent_id,
@@ -84,6 +85,7 @@ class DynamicAgentExecutor:
             run_id=context.run_id,
             task_id=context.task_id,
             mode="llm",
+            correlation_id=correlation_id or context.metadata.get("correlation_id"),
         )
 
         if self.execution_manager.is_run_cancelled(context.run_id):

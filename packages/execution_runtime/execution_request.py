@@ -34,5 +34,6 @@ class ExecutionRequest(BaseModel):
     preferred_provider: str | None = None
     estimated_cost_usd: float = Field(default=0.0, ge=0.0)
     timeout_seconds: float = Field(default=60.0, gt=0.0)
+    queue_timeout_seconds: float | None = Field(default=None, gt=0.0)
     approval_granted: bool = False
     expected_result: str = ""

@@ -1,9 +1,19 @@
-"""Nexus OS — System-wide Resource-Aware Scheduler (Improvements 1 & 5)."""
+"""Nexus OS — System-wide Resource-Aware Scheduler (Improvements 1 & 5).
+
+Admission checks (budget, provider health, host pressure) are separated from
+capacity acquisition. Capacity is acquired atomically through async context
+managers backed by ``asyncio.Semaphore`` so concurrent callers can never
+oversubscribe the configured limits.
+"""
 
 from __future__ import annotations
 
+import asyncio
 import os
 import shutil
+import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -25,6 +35,8 @@ class ResourceSnapshot(BaseModel):
     disk_free_gb: float = 10.0
     active_model_requests: int = 0
     active_sandboxes: int = 0
+    active_by_provider: dict[str, int] = Field(default_factory=dict)
+    active_by_project: dict[str, int] = Field(default_factory=dict)
     remaining_budget_usd: float | None = None
     provider_status: dict[str, str] = Field(default_factory=dict)
     rate_limited_providers: list[str] = Field(default_factory=list)
@@ -39,25 +51,74 @@ class ResourceAdmission(BaseModel):
     snapshot: ResourceSnapshot = Field(default_factory=ResourceSnapshot)
 
 
+class ResourceUnavailableError(RuntimeError):
+    """Raised when a capacity lease cannot be acquired before its queue timeout expires."""
+
+    def __init__(self, resource: str, reason: str, *, suggested_delay_seconds: float = 1.0) -> None:
+        super().__init__(reason)
+        self.resource = resource
+        self.reason = reason
+        self.suggested_delay_seconds = suggested_delay_seconds
+
+
+class ResourceLease:
+    """Handle for an acquired capacity slot. Released automatically by its context manager."""
+
+    def __init__(
+        self,
+        *,
+        resource: str,
+        provider: str | None = None,
+        project_id: str | None = None,
+    ) -> None:
+        self.resource = resource
+        self.provider = provider
+        self.project_id = project_id
+        self.acquired_at = time.monotonic()
+        self.released = False
+
+
 class ResourceManager:
-    """Evaluates budgets, concurrency, rate limits, CPU, RAM, disk, sandboxes, and provider health."""
+    """Atomically enforces concurrency limits and evaluates budget, health, and host pressure.
+
+    Leases are process-local (``asyncio.Semaphore`` + context managers) and are
+    always released on normal exit, error, timeout, or cancellation. For
+    multi-process deployments, replace the semaphores with a shared coordinator
+    (e.g. Redis sorted-set leases with expiry) while keeping the same
+    ``model_slot``/``sandbox_slot`` contract; ``check_admission`` remains a
+    non-authoritative pre-flight check.
+    """
 
     def __init__(
         self,
         *,
         max_concurrent_model_requests: int = 4,
         max_active_sandboxes: int = 4,
+        max_concurrent_per_provider: int | None = None,
+        max_concurrent_per_project: int | None = None,
+        queue_timeout_seconds: float = 30.0,
         min_free_disk_gb: float = 1.0,
         min_ram_mb: float = 256.0,
         max_cpu_load_pct: float = 95.0,
     ) -> None:
-        self.max_concurrent_model_requests = max_concurrent_model_requests
-        self.max_active_sandboxes = max_active_sandboxes
+        self.max_concurrent_model_requests = max(1, max_concurrent_model_requests)
+        self.max_active_sandboxes = max(1, max_active_sandboxes)
+        self.max_concurrent_per_provider = max_concurrent_per_provider
+        self.max_concurrent_per_project = max_concurrent_per_project
+        self.queue_timeout_seconds = queue_timeout_seconds
         self.min_free_disk_gb = min_free_disk_gb
         self.min_ram_mb = min_ram_mb
         self.max_cpu_load_pct = max_cpu_load_pct
+
+        self._model_slots = asyncio.Semaphore(self.max_concurrent_model_requests)
+        self._sandbox_slots = asyncio.Semaphore(self.max_active_sandboxes)
+        self._provider_slots: dict[str, asyncio.Semaphore] = {}
+        self._project_slots: dict[str, asyncio.Semaphore] = {}
+        self._state_lock = asyncio.Lock()
         self._active_model_requests = 0
         self._active_sandboxes = 0
+        self._active_by_provider: dict[str, int] = {}
+        self._active_by_project: dict[str, int] = {}
         self._provider_status: dict[str, str] = {}
         self._rate_limit_until: dict[str, datetime] = {}
 
@@ -67,17 +128,190 @@ class ResourceManager:
     def mark_rate_limited(self, provider: str, *, cooldown_seconds: float = 30.0) -> None:
         self._rate_limit_until[provider] = datetime.now(UTC) + timedelta(seconds=cooldown_seconds)
 
-    def acquire_model_slot(self) -> None:
-        self._active_model_requests += 1
+    def _provider_semaphore(self, provider: str) -> asyncio.Semaphore | None:
+        if not self.max_concurrent_per_provider:
+            return None
+        sem = self._provider_slots.get(provider)
+        if sem is None:
+            sem = asyncio.Semaphore(self.max_concurrent_per_provider)
+            self._provider_slots[provider] = sem
+        return sem
 
-    def release_model_slot(self) -> None:
-        self._active_model_requests = max(0, self._active_model_requests - 1)
+    def _project_semaphore(self, project_id: str) -> asyncio.Semaphore | None:
+        if not self.max_concurrent_per_project:
+            return None
+        sem = self._project_slots.get(project_id)
+        if sem is None:
+            sem = asyncio.Semaphore(self.max_concurrent_per_project)
+            self._project_slots[project_id] = sem
+        return sem
 
-    def acquire_sandbox(self) -> None:
-        self._active_sandboxes += 1
+    async def _acquire_until(
+        self,
+        sem: asyncio.Semaphore,
+        deadline: float,
+        *,
+        resource: str,
+        detail: str,
+    ) -> None:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ResourceUnavailableError(
+                resource,
+                f"Timed out waiting for {detail} capacity.",
+            )
+        try:
+            await asyncio.wait_for(sem.acquire(), timeout=remaining)
+        except TimeoutError as exc:
+            raise ResourceUnavailableError(
+                resource,
+                f"Timed out after {self.queue_timeout_seconds:.1f}s waiting for {detail} capacity.",
+            ) from exc
 
-    def release_sandbox(self) -> None:
-        self._active_sandboxes = max(0, self._active_sandboxes - 1)
+    async def _lease_counters(
+        self,
+        *,
+        model: bool,
+        provider: str | None,
+        project_id: str | None,
+    ) -> None:
+        async with self._state_lock:
+            if model:
+                self._active_model_requests += 1
+            if provider:
+                self._active_by_provider[provider] = self._active_by_provider.get(provider, 0) + 1
+            if project_id:
+                self._active_by_project[project_id] = self._active_by_project.get(project_id, 0) + 1
+
+    async def _release_counters(
+        self,
+        *,
+        model: bool,
+        provider: str | None,
+        project_id: str | None,
+    ) -> None:
+        async with self._state_lock:
+            if model:
+                self._active_model_requests = max(0, self._active_model_requests - 1)
+            if provider:
+                remaining = self._active_by_provider.get(provider, 0) - 1
+                if remaining > 0:
+                    self._active_by_provider[provider] = remaining
+                else:
+                    self._active_by_provider.pop(provider, None)
+            if project_id:
+                remaining = self._active_by_project.get(project_id, 0) - 1
+                if remaining > 0:
+                    self._active_by_project[project_id] = remaining
+                else:
+                    self._active_by_project.pop(project_id, None)
+
+    @asynccontextmanager
+    async def model_slot(
+        self,
+        *,
+        provider: str | None = None,
+        project_id: str | None = None,
+        timeout: float | None = None,
+    ) -> AsyncIterator[ResourceLease]:
+        """Atomically acquire a model/agent execution slot (plus provider and project limits)."""
+        wait_timeout = self.queue_timeout_seconds if timeout is None else timeout
+        deadline = time.monotonic() + wait_timeout
+        acquired: list[asyncio.Semaphore] = []
+        lease = ResourceLease(resource="model", provider=provider, project_id=project_id)
+        counted = False
+        try:
+            await self._acquire_until(
+                self._model_slots,
+                deadline,
+                resource="model",
+                detail=f"model request ({self.max_concurrent_model_requests} max)",
+            )
+            acquired.append(self._model_slots)
+
+            provider_sem = self._provider_semaphore(provider) if provider else None
+            if provider_sem is not None:
+                await self._acquire_until(
+                    provider_sem,
+                    deadline,
+                    resource="model",
+                    detail=f"provider '{provider}' ({self.max_concurrent_per_provider} max)",
+                )
+                acquired.append(provider_sem)
+
+            project_sem = self._project_semaphore(project_id) if project_id else None
+            if project_sem is not None:
+                await self._acquire_until(
+                    project_sem,
+                    deadline,
+                    resource="model",
+                    detail=f"project '{project_id}' ({self.max_concurrent_per_project} max)",
+                )
+                acquired.append(project_sem)
+
+            await self._lease_counters(model=True, provider=provider, project_id=project_id)
+            counted = True
+            yield lease
+        finally:
+            lease.released = True
+            if counted:
+                await self._release_counters(model=True, provider=provider, project_id=project_id)
+            for sem in reversed(acquired):
+                sem.release()
+
+    @asynccontextmanager
+    async def sandbox_slot(
+        self,
+        *,
+        project_id: str | None = None,
+        timeout: float | None = None,
+    ) -> AsyncIterator[ResourceLease]:
+        """Atomically acquire a sandbox execution slot."""
+        wait_timeout = self.queue_timeout_seconds if timeout is None else timeout
+        deadline = time.monotonic() + wait_timeout
+        acquired: list[asyncio.Semaphore] = []
+        lease = ResourceLease(resource="sandbox", project_id=project_id)
+        counted = False
+        try:
+            await self._acquire_until(
+                self._sandbox_slots,
+                deadline,
+                resource="sandbox",
+                detail=f"active sandbox ({self.max_active_sandboxes} max)",
+            )
+            acquired.append(self._sandbox_slots)
+
+            project_sem = self._project_semaphore(project_id) if project_id else None
+            if project_sem is not None:
+                await self._acquire_until(
+                    project_sem,
+                    deadline,
+                    resource="sandbox",
+                    detail=f"project '{project_id}' ({self.max_concurrent_per_project} max)",
+                )
+                acquired.append(project_sem)
+
+            async with self._state_lock:
+                self._active_sandboxes += 1
+                if project_id:
+                    self._active_by_project[project_id] = (
+                        self._active_by_project.get(project_id, 0) + 1
+                    )
+            counted = True
+            yield lease
+        finally:
+            lease.released = True
+            if counted:
+                async with self._state_lock:
+                    self._active_sandboxes = max(0, self._active_sandboxes - 1)
+                    if project_id:
+                        remaining = self._active_by_project.get(project_id, 0) - 1
+                        if remaining > 0:
+                            self._active_by_project[project_id] = remaining
+                        else:
+                            self._active_by_project.pop(project_id, None)
+            for sem in reversed(acquired):
+                sem.release()
 
     def _probe_cpu_and_ram(
         self,
@@ -124,6 +358,8 @@ class ResourceManager:
             disk_free_gb=disk_free,
             active_model_requests=self._active_model_requests,
             active_sandboxes=self._active_sandboxes,
+            active_by_provider=dict(self._active_by_provider),
+            active_by_project=dict(self._active_by_project),
             remaining_budget_usd=remaining_budget_usd,
             provider_status=dict(self._provider_status),
             rate_limited_providers=limited,
@@ -139,6 +375,12 @@ class ResourceManager:
         cpu_load_pct: float | None = None,
         ram_available_mb: float | None = None,
     ) -> ResourceAdmission:
+        """Pre-flight checks that do not depend on slot availability.
+
+        Concurrency capacity is enforced atomically by :meth:`model_slot` and
+        :meth:`sandbox_slot`; callers must acquire the corresponding lease before
+        executing work.
+        """
         snap = self.snapshot(
             remaining_budget_usd=remaining_budget_usd,
             cpu_load_pct=cpu_load_pct,
@@ -161,20 +403,6 @@ class ResourceManager:
             return ResourceAdmission(
                 allowed=False,
                 reason=f"Provider '{provider}' is offline.",
-                snapshot=snap,
-            )
-        if target in ("model", "agent") and snap.active_model_requests >= self.max_concurrent_model_requests:
-            return ResourceAdmission(
-                allowed=False,
-                reason=f"Concurrent model request limit reached ({snap.active_model_requests}/{self.max_concurrent_model_requests}).",
-                suggested_delay_seconds=2.0,
-                snapshot=snap,
-            )
-        if target == "sandbox" and snap.active_sandboxes >= self.max_active_sandboxes:
-            return ResourceAdmission(
-                allowed=False,
-                reason=f"Active sandbox limit reached ({snap.active_sandboxes}/{self.max_active_sandboxes}).",
-                suggested_delay_seconds=5.0,
                 snapshot=snap,
             )
         if snap.disk_free_gb < self.min_free_disk_gb:
