@@ -57,13 +57,10 @@ Nexus OS/
 
 ### Infrastructure (`infrastructure/`)
 `infrastructure/docker/docker-compose.yml` provisions local backing services:
-- **PostgreSQL 16** (`5432`)
+- **PostgreSQL 16** (`5432`, fresh volumes initialized from `infrastructure/database/schema.sql`)
 - **Redis 7** (`6379`)
-- **Neo4j 5 Community** with APOC (`7474`, `7687`)
-- **Qdrant** (`6333`, `6334`)
-- **RabbitMQ 3** with Management UI (`5672`, `15672`)
 - **LiteLLM Proxy** (`4000`) configured via `infrastructure/litellm/config.yaml`
-- **Ollama** (`11434`) for local model inference
+- **Ollama** (`11434`) for local model inference, enabled with the `local-llm` profile
 
 ## Prerequisites
 

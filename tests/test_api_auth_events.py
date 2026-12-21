@@ -396,3 +396,29 @@ def test_websocket_auth_and_messaging(sync_test_client: TestClient) -> None:
     convs = sync_test_client.get("/api/v1/chat/conversations")
     assert convs.status_code == 200
     assert len(convs.json()) == 1
+
+
+def test_websocket_origin_allowlist(sync_test_client: TestClient) -> None:
+    login = sync_test_client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": settings.NEXUS_ADMIN_EMAIL,
+            "password": settings.NEXUS_ADMIN_PASSWORD,
+        },
+    )
+    assert login.status_code == 200
+
+    for path in ("/api/v1/events/ws", "/api/v1/chat/ws"):
+        with pytest.raises(WebSocketDisconnect):
+            with sync_test_client.websocket_connect(
+                path,
+                headers={"origin": "https://attacker.example"},
+            ) as ws:
+                ws.receive_json()
+
+    with sync_test_client.websocket_connect(
+        "/api/v1/events/ws",
+        headers={"origin": "http://localhost:3000"},
+    ) as ws:
+        connected = ws.receive_json()
+        assert connected["event_type"] == "system.connected"

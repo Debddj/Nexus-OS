@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class ChatRequest(BaseModel):
@@ -12,6 +12,14 @@ class ChatRequest(BaseModel):
     conversation_id: str | None = None
     agent_id: str | None = None
     title: str | None = None
+
+    @field_validator("message")
+    @classmethod
+    def _validate_message_content(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Message must contain non-whitespace content")
+        return normalized
 
 
 class ChatResponse(BaseModel):

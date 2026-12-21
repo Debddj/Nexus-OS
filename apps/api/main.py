@@ -116,16 +116,8 @@ app = FastAPI(
 )
 
 # ── CORS ──────────────────────────────────────────────────────
-_allowed_origins = list(
-    dict.fromkeys(
-        [
-            "http://localhost:3000",
-            "http://127.0.0.1:3000",
-            f"http://localhost:{settings.NEXUS_WEB_PORT}",
-            f"http://127.0.0.1:{settings.NEXUS_WEB_PORT}",
-        ]
-    )
-)
+# CORS allowlist shared with WebSocket Origin validation
+_allowed_origins = settings.allowed_origins
 
 app.add_middleware(
     CORSMiddleware,

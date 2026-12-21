@@ -1,3 +1,7 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "nexus-api"
 version = "0.1.0"
@@ -43,6 +47,14 @@ dev = [
     "ruff>=0.9.0",
     "mypy>=1.14.0",
 ]
+
+[tool.setuptools]
+py-modules = ["config", "main"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["auth*", "database*", "routers*", "schemas*", "services*"]
+exclude = ["alembic*", "tests*"]
 
 [tool.ruff]
 line-length = 100

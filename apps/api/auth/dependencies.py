@@ -80,7 +80,11 @@ async def authenticate_websocket(
     websocket: WebSocket,
     db: AsyncSession | None = None,
 ) -> AuthContext | None:
-    """Validate WebSocket session cookie/token before accepting or streaming."""
+    """Validate WebSocket origin and session cookie/token before accepting or streaming."""
+    origin = websocket.headers.get("origin")
+    if origin is not None and not settings.is_allowed_origin(origin):
+        return None
+
     raw_token = extract_token_from_headers_and_cookies(
         cookies=websocket.cookies,
         authorization=websocket.headers.get("authorization"),

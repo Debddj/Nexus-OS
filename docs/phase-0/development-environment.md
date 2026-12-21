@@ -19,9 +19,14 @@ cp .env.example .env
 ```
 
 Review and update:
-- `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` (optional if using local Ollama models)
-- `NEXUS_SECRET_KEY` (replace default placeholder before non-local exposure)
-- Port overrides if `5432`, `6379`, `7474`, `7687`, `6333`, `5672`, `15672`, `4000`, `11434`, `8000`, or `3000` conflict on your host.
+- `NEXUS_SECRET_KEY` (generate a unique 32+ character value before any non-development exposure)
+- `NEXUS_ADMIN_PASSWORD` or `NEXUS_ADMIN_PASSWORD_HASH`
+- `POSTGRES_PASSWORD` and the matching password in `DATABASE_URL`
+- Optional `NEXUS_ALLOWED_ORIGINS` (comma-separated extra browser origins)
+- Optional `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` if not using local Ollama models
+- Port overrides if `5432`, `6379`, `4000`, `11434`, `8000`, or `3000` conflict on your host.
+
+Development placeholders are rejected when `NEXUS_ENV` is set to `production` or any other non-development/test value.
 
 ---
 
@@ -33,12 +38,13 @@ From the repository root:
 pnpm docker:up
 ```
 
-This starts PostgreSQL 16, Redis 7, Neo4j 5, Qdrant, RabbitMQ 3, LiteLLM Proxy (`infrastructure/litellm/config.yaml`), and Ollama from `infrastructure/docker/docker-compose.yml`.
+This starts PostgreSQL 16, Redis 7, and LiteLLM Proxy (`infrastructure/litellm/config.yaml`) from `infrastructure/docker/docker-compose.yml`. Ollama is optional and starts with `pnpm docker:up:local`.
 
-To apply the Phase 0 baseline relational schema to PostgreSQL:
+PostgreSQL mounts `infrastructure/database/schema.sql` into its init directory, so a fresh `nexus_postgres_data` volume is initialized automatically. If you have an existing volume created before that mount was added, apply the baseline schema once:
 
 ```bash
-psql "postgresql://nexus:nexus_dev_password@localhost:5432/nexus_os" -f infrastructure/database/schema.sql
+docker compose -f infrastructure/docker/docker-compose.yml exec -T postgres \
+  sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < infrastructure/database/schema.sql
 ```
 
 Inspect logs or stop services:
