@@ -1,0 +1,21 @@
+# Pyrefly configuration for Nexus OS monorepo
+# Mirrors the runtime sys.path setup in tests/conftest.py and apps/api/main.py
+
+search-path = [
+    ".",
+    "apps/api",
+]
+
+project-includes = ["**/*.py"]
+
+project-excludes = [
+    "**/node_modules",
+    "**/.next",
+    "**/__pycache__",
+    "**/.venv",
+    "**/venv",
+    "**/dist",
+    "**/build",
+    "workspaces/**",
+    "storage/**",
+]

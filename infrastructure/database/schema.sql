@@ -1,98 +1,213 @@
 -- ============================================================================
--- NEXUS OS — Initial Relational Schema (PostgreSQL 16)
--- Phase 0 Baseline
+-- NEXUS OS — Relational Schema (PostgreSQL 16)
+-- Phase 1 Core Schema (13 Tables)
 -- ============================================================================
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
--- ── Workspaces & Projects ──────────────────────────────────────────────────
-CREATE TABLE IF NOT EXISTS workspaces (
+-- ── 1. Users & Sessions ────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    slug TEXT NOT NULL UNIQUE,
-    name TEXT NOT NULL,
-    description TEXT,
-    settings JSONB NOT NULL DEFAULT '{}'::jsonb,
+    email VARCHAR(255) NOT NULL UNIQUE,
+    username VARCHAR(128) NOT NULL UNIQUE,
+    display_name VARCHAR(255) NOT NULL DEFAULT 'Nexus Admin',
+    password_hash TEXT NOT NULL,
+    role VARCHAR(64) NOT NULL DEFAULT 'owner',
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    is_superuser BOOLEAN NOT NULL DEFAULT TRUE,
+    last_login_at TIMESTAMPTZ,
+    preferences JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status VARCHAR(64) NOT NULL DEFAULT 'active',
+    scope VARCHAR(64) NOT NULL DEFAULT 'system',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE INDEX IF NOT EXISTS ix_users_email ON users(email);
+CREATE INDEX IF NOT EXISTS ix_users_status ON users(status);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash VARCHAR(255) NOT NULL UNIQUE,
+    ip_address VARCHAR(64),
+    user_agent TEXT,
+    expires_at TIMESTAMPTZ NOT NULL,
+    revoked_at TIMESTAMPTZ,
+    last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status VARCHAR(64) NOT NULL DEFAULT 'active',
+    scope VARCHAR(64) NOT NULL DEFAULT 'user',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS ix_sessions_user_id ON sessions(user_id);
+CREATE INDEX IF NOT EXISTS ix_sessions_token_hash ON sessions(token_hash);
+CREATE INDEX IF NOT EXISTS ix_sessions_expires_at ON sessions(expires_at);
+CREATE INDEX IF NOT EXISTS ix_sessions_status ON sessions(status);
+
+-- ── 2. Agents ──────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS agents (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    slug VARCHAR(128) NOT NULL UNIQUE,
+    name VARCHAR(255) NOT NULL,
+    role VARCHAR(128) NOT NULL DEFAULT 'specialist',
+    description TEXT NOT NULL DEFAULT '',
+    default_model_id VARCHAR(128) NOT NULL DEFAULT 'claude-sonnet-4',
+    allowed_tools JSONB NOT NULL DEFAULT '[]'::jsonb,
+    system_prompt TEXT NOT NULL DEFAULT '',
+    config JSONB NOT NULL DEFAULT '{}'::jsonb,
+    is_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    status VARCHAR(64) NOT NULL DEFAULT 'idle',
+    scope VARCHAR(64) NOT NULL DEFAULT 'system',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS ix_agents_owner_id ON agents(owner_id);
+CREATE INDEX IF NOT EXISTS ix_agents_slug ON agents(slug);
+CREATE INDEX IF NOT EXISTS ix_agents_status ON agents(status);
+
+-- ── 3. Projects ────────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS projects (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-    name TEXT NOT NULL,
+    owner_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    name VARCHAR(255) NOT NULL,
+    slug VARCHAR(128) NOT NULL UNIQUE,
     description TEXT,
-    status TEXT NOT NULL DEFAULT 'active',
     root_path TEXT,
     repository_url TEXT,
+    settings JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status VARCHAR(64) NOT NULL DEFAULT 'active',
+    scope VARCHAR(64) NOT NULL DEFAULT 'workspace',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_projects_workspace_id ON projects(workspace_id);
+CREATE INDEX IF NOT EXISTS ix_projects_owner_id ON projects(owner_id);
+CREATE INDEX IF NOT EXISTS ix_projects_slug ON projects(slug);
+CREATE INDEX IF NOT EXISTS ix_projects_status ON projects(status);
 
-CREATE TABLE IF NOT EXISTS tasks (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    project_id UUID REFERENCES projects(id) ON DELETE SET NULL,
-    workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-    title TEXT NOT NULL,
-    description TEXT,
-    status TEXT NOT NULL DEFAULT 'queued',
-    assigned_agent_id TEXT,
-    parent_task_id UUID REFERENCES tasks(id) ON DELETE SET NULL,
-    input_payload JSONB NOT NULL DEFAULT '{}'::jsonb,
-    output_payload JSONB NOT NULL DEFAULT '{}'::jsonb,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX IF NOT EXISTS idx_tasks_workspace_status ON tasks(workspace_id, status);
-
--- ── Conversations & Messages ───────────────────────────────────────────────
+-- ── 4. Conversations & Messages ────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS conversations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    workspace_id UUID REFERENCES workspaces(id) ON DELETE SET NULL,
-    title TEXT NOT NULL DEFAULT 'New Conversation',
-    default_model_id TEXT,
-    default_agent_id TEXT,
+    owner_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    project_id UUID REFERENCES projects(id) ON DELETE SET NULL,
+    title VARCHAR(255) NOT NULL DEFAULT 'New Conversation',
+    default_model_id VARCHAR(128),
+    default_agent_id UUID REFERENCES agents(id) ON DELETE SET NULL,
+    summary TEXT,
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status VARCHAR(64) NOT NULL DEFAULT 'active',
+    scope VARCHAR(64) NOT NULL DEFAULT 'personal',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE INDEX IF NOT EXISTS ix_conversations_owner_id ON conversations(owner_id);
+CREATE INDEX IF NOT EXISTS ix_conversations_project_id ON conversations(project_id);
+CREATE INDEX IF NOT EXISTS ix_conversations_status ON conversations(status);
 
 CREATE TABLE IF NOT EXISTS messages (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     conversation_id UUID NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
-    role TEXT NOT NULL,
+    user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    agent_id UUID REFERENCES agents(id) ON DELETE SET NULL,
+    role VARCHAR(32) NOT NULL,
     content TEXT NOT NULL,
-    model_id TEXT,
-    agent_id TEXT,
+    model_id VARCHAR(128),
     tool_calls JSONB,
     tool_results JSONB,
     token_usage JSONB,
     latency_ms INTEGER,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX IF NOT EXISTS idx_messages_conversation_id ON messages(conversation_id, created_at);
-
--- ── Agents & Executions ────────────────────────────────────────────────────
-CREATE TABLE IF NOT EXISTS agents (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    description TEXT NOT NULL DEFAULT '',
-    default_model_id TEXT NOT NULL,
-    allowed_tools JSONB NOT NULL DEFAULT '[]'::jsonb,
-    system_prompt TEXT NOT NULL DEFAULT '',
-    is_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    status VARCHAR(64) NOT NULL DEFAULT 'completed',
+    scope VARCHAR(64) NOT NULL DEFAULT 'conversation',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS agent_executions (
+CREATE INDEX IF NOT EXISTS ix_messages_conversation_id ON messages(conversation_id);
+CREATE INDEX IF NOT EXISTS ix_messages_user_id ON messages(user_id);
+CREATE INDEX IF NOT EXISTS ix_messages_status ON messages(status);
+CREATE INDEX IF NOT EXISTS ix_messages_conversation_created ON messages(conversation_id, created_at);
+
+-- ── 5. Tasks & Task Dependencies ───────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS tasks (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE RESTRICT,
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    project_id UUID REFERENCES projects(id) ON DELETE SET NULL,
+    conversation_id UUID REFERENCES conversations(id) ON DELETE SET NULL,
+    assigned_agent_id UUID REFERENCES agents(id) ON DELETE SET NULL,
+    parent_task_id UUID REFERENCES tasks(id) ON DELETE SET NULL,
+    title VARCHAR(255) NOT NULL,
+    description TEXT,
+    priority INTEGER NOT NULL DEFAULT 100,
+    input_payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    output_payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status VARCHAR(64) NOT NULL DEFAULT 'queued',
+    scope VARCHAR(64) NOT NULL DEFAULT 'project',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS ix_tasks_owner_id ON tasks(owner_id);
+CREATE INDEX IF NOT EXISTS ix_tasks_project_id ON tasks(project_id);
+CREATE INDEX IF NOT EXISTS ix_tasks_conversation_id ON tasks(conversation_id);
+CREATE INDEX IF NOT EXISTS ix_tasks_assigned_agent_id ON tasks(assigned_agent_id);
+CREATE INDEX IF NOT EXISTS ix_tasks_status ON tasks(status);
+CREATE INDEX IF NOT EXISTS ix_tasks_project_status ON tasks(project_id, status);
+
+CREATE TABLE IF NOT EXISTS task_dependencies (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    task_id UUID NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    depends_on_task_id UUID NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    dependency_type VARCHAR(64) NOT NULL DEFAULT 'blocks',
+    status VARCHAR(64) NOT NULL DEFAULT 'active',
+    scope VARCHAR(64) NOT NULL DEFAULT 'project',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_task_dependencies_pair UNIQUE (task_id, depends_on_task_id)
+);
+
+CREATE INDEX IF NOT EXISTS ix_task_dependencies_owner_id ON task_dependencies(owner_id);
+CREATE INDEX IF NOT EXISTS ix_task_dependencies_task_id ON task_dependencies(task_id);
+CREATE INDEX IF NOT EXISTS ix_task_dependencies_depends_on_task_id ON task_dependencies(depends_on_task_id);
+CREATE INDEX IF NOT EXISTS ix_task_dependencies_status ON task_dependencies(status);
+
+-- ── 6. Executions & Agent Runs ─────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS executions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
     task_id UUID REFERENCES tasks(id) ON DELETE SET NULL,
-    workspace_id UUID REFERENCES workspaces(id) ON DELETE SET NULL,
-    status TEXT NOT NULL DEFAULT 'queued',
+    project_id UUID REFERENCES projects(id) ON DELETE SET NULL,
+    execution_type VARCHAR(64) NOT NULL DEFAULT 'workflow',
+    input_payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    output_payload JSONB,
+    error_detail JSONB,
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    duration_ms INTEGER,
+    status VARCHAR(64) NOT NULL DEFAULT 'queued',
+    scope VARCHAR(64) NOT NULL DEFAULT 'workspace',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS ix_executions_owner_id ON executions(owner_id);
+CREATE INDEX IF NOT EXISTS ix_executions_task_id ON executions(task_id);
+CREATE INDEX IF NOT EXISTS ix_executions_project_id ON executions(project_id);
+CREATE INDEX IF NOT EXISTS ix_executions_status ON executions(status);
+
+CREATE TABLE IF NOT EXISTS agent_runs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE RESTRICT,
+    execution_id UUID REFERENCES executions(id) ON DELETE SET NULL,
+    task_id UUID REFERENCES tasks(id) ON DELETE SET NULL,
+    model_id VARCHAR(128),
     input_contract JSONB NOT NULL DEFAULT '{}'::jsonb,
     output_contract JSONB,
     error_detail JSONB,
@@ -100,130 +215,436 @@ CREATE TABLE IF NOT EXISTS agent_executions (
     cost_usd NUMERIC(12, 6) NOT NULL DEFAULT 0,
     started_at TIMESTAMPTZ,
     completed_at TIMESTAMPTZ,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX IF NOT EXISTS idx_agent_executions_agent_created
-    ON agent_executions(agent_id, created_at DESC);
-
--- ── Models & Usage Telemetry ───────────────────────────────────────────────
-CREATE TABLE IF NOT EXISTS models (
-    id TEXT PRIMARY KEY,
-    provider TEXT NOT NULL,
-    display_name TEXT NOT NULL,
-    litellm_model TEXT NOT NULL,
-    context_window INTEGER NOT NULL DEFAULT 128000,
-    capabilities JSONB NOT NULL DEFAULT '[]'::jsonb,
-    cost_per_1k_input NUMERIC(10, 6) NOT NULL DEFAULT 0,
-    cost_per_1k_output NUMERIC(10, 6) NOT NULL DEFAULT 0,
-    is_local BOOLEAN NOT NULL DEFAULT FALSE,
-    status TEXT NOT NULL DEFAULT 'unknown',
+    status VARCHAR(64) NOT NULL DEFAULT 'queued',
+    scope VARCHAR(64) NOT NULL DEFAULT 'execution',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS model_usage_logs (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    model_id TEXT NOT NULL REFERENCES models(id) ON DELETE RESTRICT,
-    execution_id UUID REFERENCES agent_executions(id) ON DELETE SET NULL,
-    prompt_tokens INTEGER NOT NULL DEFAULT 0,
-    completion_tokens INTEGER NOT NULL DEFAULT 0,
-    cost_usd NUMERIC(12, 6) NOT NULL DEFAULT 0,
-    latency_ms INTEGER,
-    status TEXT NOT NULL DEFAULT 'success',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
+CREATE INDEX IF NOT EXISTS ix_agent_runs_owner_id ON agent_runs(owner_id);
+CREATE INDEX IF NOT EXISTS ix_agent_runs_agent_id ON agent_runs(agent_id);
+CREATE INDEX IF NOT EXISTS ix_agent_runs_execution_id ON agent_runs(execution_id);
+CREATE INDEX IF NOT EXISTS ix_agent_runs_task_id ON agent_runs(task_id);
+CREATE INDEX IF NOT EXISTS ix_agent_runs_status ON agent_runs(status);
+CREATE INDEX IF NOT EXISTS ix_agent_runs_agent_created ON agent_runs(agent_id, created_at);
 
-CREATE INDEX IF NOT EXISTS idx_model_usage_logs_created ON model_usage_logs(created_at DESC);
-
--- ── Memory, Notes & Knowledge Metadata ─────────────────────────────────────
-CREATE TABLE IF NOT EXISTS memories (
+-- ── 7. Artifacts ───────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS artifacts (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    workspace_id UUID REFERENCES workspaces(id) ON DELETE SET NULL,
-    memory_type TEXT NOT NULL,
-    content TEXT NOT NULL,
-    summary TEXT,
-    source_type TEXT NOT NULL DEFAULT 'system',
-    source_id TEXT,
-    importance DOUBLE PRECISION NOT NULL DEFAULT 0.5,
-    access_count INTEGER NOT NULL DEFAULT 0,
-    tags JSONB NOT NULL DEFAULT '[]'::jsonb,
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    project_id UUID REFERENCES projects(id) ON DELETE SET NULL,
+    task_id UUID REFERENCES tasks(id) ON DELETE SET NULL,
+    execution_id UUID REFERENCES executions(id) ON DELETE SET NULL,
+    agent_run_id UUID REFERENCES agent_runs(id) ON DELETE SET NULL,
+    name VARCHAR(255) NOT NULL,
+    artifact_type VARCHAR(64) NOT NULL DEFAULT 'file',
+    mime_type VARCHAR(128),
+    storage_path TEXT,
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    checksum_sha256 VARCHAR(64),
     metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
-    last_accessed_at TIMESTAMPTZ,
+    status VARCHAR(64) NOT NULL DEFAULT 'ready',
+    scope VARCHAR(64) NOT NULL DEFAULT 'project',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_memories_workspace_type ON memories(workspace_id, memory_type);
+CREATE INDEX IF NOT EXISTS ix_artifacts_owner_id ON artifacts(owner_id);
+CREATE INDEX IF NOT EXISTS ix_artifacts_project_id ON artifacts(project_id);
+CREATE INDEX IF NOT EXISTS ix_artifacts_task_id ON artifacts(task_id);
+CREATE INDEX IF NOT EXISTS ix_artifacts_execution_id ON artifacts(execution_id);
+CREATE INDEX IF NOT EXISTS ix_artifacts_agent_run_id ON artifacts(agent_run_id);
+CREATE INDEX IF NOT EXISTS ix_artifacts_status ON artifacts(status);
 
-CREATE TABLE IF NOT EXISTS notes (
+-- ── 8. Approvals & Audit Logs ──────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS approvals (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    workspace_id UUID REFERENCES workspaces(id) ON DELETE SET NULL,
-    title TEXT NOT NULL,
-    content TEXT NOT NULL DEFAULT '',
-    tags JSONB NOT NULL DEFAULT '[]'::jsonb,
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    decided_by_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    task_id UUID REFERENCES tasks(id) ON DELETE CASCADE,
+    agent_run_id UUID REFERENCES agent_runs(id) ON DELETE SET NULL,
+    action VARCHAR(128) NOT NULL,
+    resource TEXT NOT NULL,
+    reason TEXT,
+    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    decision VARCHAR(64),
+    decision_note TEXT,
+    decided_at TIMESTAMPTZ,
+    expires_at TIMESTAMPTZ,
+    status VARCHAR(64) NOT NULL DEFAULT 'pending',
+    scope VARCHAR(64) NOT NULL DEFAULT 'security',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- ── Automations & MCP Servers ──────────────────────────────────────────────
-CREATE TABLE IF NOT EXISTS automations (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    workspace_id UUID REFERENCES workspaces(id) ON DELETE CASCADE,
-    workflow_id TEXT NOT NULL,
-    name TEXT NOT NULL,
-    trigger_type TEXT NOT NULL,
-    trigger_config JSONB NOT NULL DEFAULT '{}'::jsonb,
-    is_enabled BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE TABLE IF NOT EXISTS automation_runs (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    automation_id UUID NOT NULL REFERENCES automations(id) ON DELETE CASCADE,
-    status TEXT NOT NULL DEFAULT 'queued',
-    output_summary TEXT,
-    error_message TEXT,
-    started_at TIMESTAMPTZ,
-    completed_at TIMESTAMPTZ,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE TABLE IF NOT EXISTS mcp_servers (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    name TEXT NOT NULL UNIQUE,
-    transport TEXT NOT NULL DEFAULT 'stdio',
-    command TEXT,
-    args JSONB NOT NULL DEFAULT '[]'::jsonb,
-    env_keys JSONB NOT NULL DEFAULT '[]'::jsonb,
-    is_enabled BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
--- ── Security, Permissions & Audit Logs ─────────────────────────────────────
-CREATE TABLE IF NOT EXISTS permission_policies (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    actor_pattern TEXT NOT NULL,
-    action_pattern TEXT NOT NULL,
-    resource_pattern TEXT NOT NULL,
-    effect TEXT NOT NULL,
-    priority INTEGER NOT NULL DEFAULT 100,
-    is_enabled BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
+CREATE INDEX IF NOT EXISTS ix_approvals_owner_id ON approvals(owner_id);
+CREATE INDEX IF NOT EXISTS ix_approvals_task_id ON approvals(task_id);
+CREATE INDEX IF NOT EXISTS ix_approvals_agent_run_id ON approvals(agent_run_id);
+CREATE INDEX IF NOT EXISTS ix_approvals_status ON approvals(status);
 
 CREATE TABLE IF NOT EXISTS audit_logs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    trace_id TEXT NOT NULL,
-    actor_id TEXT NOT NULL,
-    action TEXT NOT NULL,
+    user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    trace_id VARCHAR(128) NOT NULL,
+    actor_id VARCHAR(128) NOT NULL,
+    action VARCHAR(128) NOT NULL,
     resource TEXT NOT NULL,
-    decision TEXT NOT NULL,
+    decision VARCHAR(64) NOT NULL DEFAULT 'allow',
+    ip_address VARCHAR(64),
     details JSONB NOT NULL DEFAULT '{}'::jsonb,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    status VARCHAR(64) NOT NULL DEFAULT 'recorded',
+    scope VARCHAR(64) NOT NULL DEFAULT 'security',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS ix_audit_logs_user_id ON audit_logs(user_id);
+CREATE INDEX IF NOT EXISTS ix_audit_logs_trace_id ON audit_logs(trace_id);
+CREATE INDEX IF NOT EXISTS ix_audit_logs_actor_id ON audit_logs(actor_id);
+CREATE INDEX IF NOT EXISTS ix_audit_logs_action ON audit_logs(action);
+CREATE INDEX IF NOT EXISTS ix_audit_logs_status ON audit_logs(status);
+CREATE INDEX IF NOT EXISTS ix_audit_logs_created_at ON audit_logs(created_at);
+
+-- ── 9. Phase 2: Models, Usage Telemetry, Budgets & Benchmarks ──────────────
+CREATE TABLE IF NOT EXISTS models (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    model_id VARCHAR(128) NOT NULL UNIQUE,
+    provider VARCHAR(64) NOT NULL,
+    model_name VARCHAR(255) NOT NULL,
+    litellm_model VARCHAR(255) NOT NULL,
+    capabilities JSONB NOT NULL DEFAULT '[]'::jsonb,
+    context_window INTEGER NOT NULL DEFAULT 128000,
+    supports_streaming BOOLEAN NOT NULL DEFAULT TRUE,
+    supports_vision BOOLEAN NOT NULL DEFAULT FALSE,
+    supports_structured_output BOOLEAN NOT NULL DEFAULT FALSE,
+    is_local BOOLEAN NOT NULL DEFAULT FALSE,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    metadata_verified BOOLEAN NOT NULL DEFAULT FALSE,
+    cost_per_1k_input NUMERIC(12, 6) NOT NULL DEFAULT 0,
+    cost_per_1k_output NUMERIC(12, 6) NOT NULL DEFAULT 0,
+    health_status VARCHAR(64) NOT NULL DEFAULT 'unknown',
+    avg_latency_ms DOUBLE PRECISION,
+    error_count INTEGER NOT NULL DEFAULT 0,
+    rate_limit_remaining INTEGER,
+    last_checked_at TIMESTAMPTZ,
+    last_error TEXT,
+    status VARCHAR(64) NOT NULL DEFAULT 'unknown',
+    scope VARCHAR(64) NOT NULL DEFAULT 'system',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS ix_models_owner_id ON models(owner_id);
+CREATE INDEX IF NOT EXISTS ix_models_model_id ON models(model_id);
+CREATE INDEX IF NOT EXISTS ix_models_provider ON models(provider);
+CREATE INDEX IF NOT EXISTS ix_models_health_status ON models(health_status);
+CREATE INDEX IF NOT EXISTS ix_models_status ON models(status);
+
+CREATE TABLE IF NOT EXISTS model_usage_logs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    model_id VARCHAR(128) NOT NULL,
+    provider VARCHAR(64) NOT NULL DEFAULT 'litellm',
+    request_id VARCHAR(128),
+    agent_id VARCHAR(128),
+    project_id VARCHAR(128),
+    workflow_id VARCHAR(128),
+    task_id VARCHAR(128),
+    prompt_tokens INTEGER NOT NULL DEFAULT 0,
+    completion_tokens INTEGER NOT NULL DEFAULT 0,
+    total_tokens INTEGER NOT NULL DEFAULT 0,
+    cost_usd NUMERIC(12, 6) NOT NULL DEFAULT 0,
+    latency_ms DOUBLE PRECISION,
+    fallback_used BOOLEAN NOT NULL DEFAULT FALSE,
+    error_message TEXT,
+    status VARCHAR(64) NOT NULL DEFAULT 'success',
+    scope VARCHAR(64) NOT NULL DEFAULT 'telemetry',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS ix_model_usage_logs_owner_id ON model_usage_logs(owner_id);
+CREATE INDEX IF NOT EXISTS ix_model_usage_logs_model_id ON model_usage_logs(model_id);
+CREATE INDEX IF NOT EXISTS ix_model_usage_logs_request_id ON model_usage_logs(request_id);
+CREATE INDEX IF NOT EXISTS ix_model_usage_logs_agent_id ON model_usage_logs(agent_id);
+CREATE INDEX IF NOT EXISTS ix_model_usage_logs_project_id ON model_usage_logs(project_id);
+CREATE INDEX IF NOT EXISTS ix_model_usage_logs_workflow_id ON model_usage_logs(workflow_id);
+CREATE INDEX IF NOT EXISTS ix_model_usage_logs_task_id ON model_usage_logs(task_id);
+CREATE INDEX IF NOT EXISTS ix_model_usage_logs_status ON model_usage_logs(status);
+CREATE INDEX IF NOT EXISTS ix_model_usage_logs_created_at ON model_usage_logs(created_at);
+CREATE INDEX IF NOT EXISTS ix_model_usage_logs_model_created ON model_usage_logs(model_id, created_at);
+
+CREATE TABLE IF NOT EXISTS budgets (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    scope_type VARCHAR(64) NOT NULL,
+    scope_id VARCHAR(128),
+    limit_usd NUMERIC(12, 6) NOT NULL DEFAULT 25.000000,
+    spent_usd NUMERIC(12, 6) NOT NULL DEFAULT 0,
+    period VARCHAR(64) NOT NULL DEFAULT 'daily',
+    hard_limit BOOLEAN NOT NULL DEFAULT TRUE,
+    period_start TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    status VARCHAR(64) NOT NULL DEFAULT 'active',
+    scope VARCHAR(64) NOT NULL DEFAULT 'budget',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS ix_budgets_owner_id ON budgets(owner_id);
+CREATE INDEX IF NOT EXISTS ix_budgets_scope_type ON budgets(scope_type);
+CREATE INDEX IF NOT EXISTS ix_budgets_scope_id ON budgets(scope_id);
+CREATE INDEX IF NOT EXISTS ix_budgets_status ON budgets(status);
+CREATE INDEX IF NOT EXISTS ix_budgets_scope_lookup ON budgets(scope_type, scope_id, period);
+
+CREATE TABLE IF NOT EXISTS model_benchmarks (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    model_id VARCHAR(128) NOT NULL,
+    suite_name VARCHAR(128) NOT NULL DEFAULT 'default',
+    category VARCHAR(64) NOT NULL,
+    score DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    passed_cases INTEGER NOT NULL DEFAULT 0,
+    total_cases INTEGER NOT NULL DEFAULT 0,
+    avg_latency_ms DOUBLE PRECISION,
+    total_cost_usd NUMERIC(12, 6) NOT NULL DEFAULT 0,
+    details JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status VARCHAR(64) NOT NULL DEFAULT 'completed',
+    scope VARCHAR(64) NOT NULL DEFAULT 'evaluation',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS ix_model_benchmarks_owner_id ON model_benchmarks(owner_id);
+CREATE INDEX IF NOT EXISTS ix_model_benchmarks_model_id ON model_benchmarks(model_id);
+CREATE INDEX IF NOT EXISTS ix_model_benchmarks_category ON model_benchmarks(category);
+CREATE INDEX IF NOT EXISTS ix_model_benchmarks_status ON model_benchmarks(status);
+CREATE INDEX IF NOT EXISTS ix_model_benchmarks_model_category ON model_benchmarks(model_id, category);
+
+-- ── 10. Phase 3: Tool Executions & Permission Policies ─────────────────────
+CREATE TABLE IF NOT EXISTS tool_executions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    task_id UUID REFERENCES tasks(id) ON DELETE SET NULL,
+    execution_id UUID REFERENCES executions(id) ON DELETE SET NULL,
+    project_id UUID REFERENCES projects(id) ON DELETE SET NULL,
+    approval_id UUID REFERENCES approvals(id) ON DELETE SET NULL,
+    invocation_id VARCHAR(128) NOT NULL UNIQUE,
+    agent_id VARCHAR(128) NOT NULL,
+    tool_id VARCHAR(128) NOT NULL,
+    action VARCHAR(128) NOT NULL,
+    sanitized_input JSONB NOT NULL DEFAULT '{}'::jsonb,
+    output_summary JSONB,
+    output_reference TEXT,
+    exit_code INTEGER,
+    error_message TEXT,
+    permission_level VARCHAR(32) NOT NULL DEFAULT 'read',
+    permission_decision VARCHAR(32) NOT NULL DEFAULT 'allow',
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    duration_ms INTEGER,
+    status VARCHAR(64) NOT NULL DEFAULT 'completed',
+    scope VARCHAR(64) NOT NULL DEFAULT 'execution',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS ix_tool_executions_owner_id ON tool_executions(owner_id);
+CREATE INDEX IF NOT EXISTS ix_tool_executions_task_id ON tool_executions(task_id);
+CREATE INDEX IF NOT EXISTS ix_tool_executions_execution_id ON tool_executions(execution_id);
+CREATE INDEX IF NOT EXISTS ix_tool_executions_project_id ON tool_executions(project_id);
+CREATE INDEX IF NOT EXISTS ix_tool_executions_approval_id ON tool_executions(approval_id);
+CREATE INDEX IF NOT EXISTS ix_tool_executions_invocation_id ON tool_executions(invocation_id);
+CREATE INDEX IF NOT EXISTS ix_tool_executions_agent_id ON tool_executions(agent_id);
+CREATE INDEX IF NOT EXISTS ix_tool_executions_tool_id ON tool_executions(tool_id);
+CREATE INDEX IF NOT EXISTS ix_tool_executions_status ON tool_executions(status);
+CREATE INDEX IF NOT EXISTS ix_tool_executions_created_at ON tool_executions(created_at);
+CREATE INDEX IF NOT EXISTS ix_tool_executions_agent_tool ON tool_executions(agent_id, tool_id);
+
+CREATE TABLE IF NOT EXISTS permission_policies (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    actor_pattern VARCHAR(128) NOT NULL,
+    tool_id VARCHAR(128) NOT NULL,
+    action_pattern VARCHAR(128) NOT NULL DEFAULT '*',
+    permission_level VARCHAR(32),
+    decision VARCHAR(32) NOT NULL,
+    priority INTEGER NOT NULL DEFAULT 100,
+    conditions JSONB NOT NULL DEFAULT '{}'::jsonb,
+    description TEXT,
+    status VARCHAR(64) NOT NULL DEFAULT 'active',
+    scope VARCHAR(64) NOT NULL DEFAULT 'security',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS ix_permission_policies_owner_id ON permission_policies(owner_id);
+CREATE INDEX IF NOT EXISTS ix_permission_policies_actor_pattern ON permission_policies(actor_pattern);
+CREATE INDEX IF NOT EXISTS ix_permission_policies_tool_id ON permission_policies(tool_id);
+CREATE INDEX IF NOT EXISTS ix_permission_policies_status ON permission_policies(status);
+CREATE INDEX IF NOT EXISTS ix_permission_policies_priority ON permission_policies(priority);
+
+CREATE TABLE IF NOT EXISTS orchestration_runs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    thread_id VARCHAR(128) NOT NULL UNIQUE,
+    request_id VARCHAR(128) NOT NULL,
+    conversation_id VARCHAR(128),
+    project_id VARCHAR(128),
+    source VARCHAR(64) NOT NULL DEFAULT 'chat',
+    user_request TEXT NOT NULL,
+    intent VARCHAR(64) NOT NULL DEFAULT 'CHAT',
+    workflow_type VARCHAR(64) NOT NULL DEFAULT 'conversational',
+    active_node VARCHAR(64) NOT NULL DEFAULT 'request_intake',
+    current_agent VARCHAR(128),
+    delegation_reason TEXT NOT NULL DEFAULT '',
+    state_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    approval_required BOOLEAN NOT NULL DEFAULT FALSE,
+    approval_status VARCHAR(32) NOT NULL DEFAULT 'not_required',
+    approval_id VARCHAR(128),
+    clarification_required BOOLEAN NOT NULL DEFAULT FALSE,
+    clarification_question TEXT,
+    loop_iteration INTEGER NOT NULL DEFAULT 0,
+    max_iterations INTEGER NOT NULL DEFAULT 3,
+    tokens_used INTEGER NOT NULL DEFAULT 0,
+    cost_usd NUMERIC(12, 6) NOT NULL DEFAULT 0,
+    error_message TEXT,
+    final_response TEXT NOT NULL DEFAULT '',
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    status VARCHAR(64) NOT NULL DEFAULT 'running',
+    scope VARCHAR(64) NOT NULL DEFAULT 'orchestration',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS ix_orchestration_runs_owner_id ON orchestration_runs(owner_id);
+CREATE INDEX IF NOT EXISTS ix_orchestration_runs_thread_id ON orchestration_runs(thread_id);
+CREATE INDEX IF NOT EXISTS ix_orchestration_runs_request_id ON orchestration_runs(request_id);
+CREATE INDEX IF NOT EXISTS ix_orchestration_runs_conversation_id ON orchestration_runs(conversation_id);
+CREATE INDEX IF NOT EXISTS ix_orchestration_runs_project_id ON orchestration_runs(project_id);
+CREATE INDEX IF NOT EXISTS ix_orchestration_runs_intent ON orchestration_runs(intent);
+CREATE INDEX IF NOT EXISTS ix_orchestration_runs_status ON orchestration_runs(status);
+CREATE INDEX IF NOT EXISTS ix_orchestration_runs_owner_created ON orchestration_runs(owner_id, created_at);
+
+CREATE TABLE IF NOT EXISTS orchestration_checkpoints (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    thread_id VARCHAR(128) NOT NULL,
+    checkpoint_id VARCHAR(128) NOT NULL UNIQUE,
+    parent_checkpoint_id VARCHAR(128),
+    node_name VARCHAR(64) NOT NULL,
+    step_number INTEGER NOT NULL DEFAULT 0,
+    state_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    interrupt_type VARCHAR(64),
+    interrupt_payload JSONB,
+    status VARCHAR(64) NOT NULL DEFAULT 'saved',
+    scope VARCHAR(64) NOT NULL DEFAULT 'orchestration',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS ix_orchestration_checkpoints_owner_id ON orchestration_checkpoints(owner_id);
+CREATE INDEX IF NOT EXISTS ix_orchestration_checkpoints_thread_id ON orchestration_checkpoints(thread_id);
+CREATE INDEX IF NOT EXISTS ix_orchestration_checkpoints_checkpoint_id ON orchestration_checkpoints(checkpoint_id);
+CREATE INDEX IF NOT EXISTS ix_orchestration_checkpoints_status ON orchestration_checkpoints(status);
+CREATE INDEX IF NOT EXISTS ix_orchestration_checkpoints_thread_step ON orchestration_checkpoints(thread_id, step_number);
+
+-- ── Phase 5: Software Factory ────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS factory_runs (
+    id UUID PRIMARY KEY,
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    run_id VARCHAR(128) NOT NULL UNIQUE,
+    project_name VARCHAR(256) NOT NULL,
+    request_text TEXT NOT NULL,
+    workspace_path TEXT NOT NULL,
+    prd_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    architecture_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    tasks_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    test_summary_json JSONB,
+    repair_attempts_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    security_report_json JSONB,
+    code_review_json JSONB,
+    delivery_json JSONB,
+    approval_id VARCHAR(128),
+    escalation_reason TEXT,
+    completed_at TIMESTAMPTZ,
+    status VARCHAR(64) NOT NULL DEFAULT 'running',
+    scope VARCHAR(64) NOT NULL DEFAULT 'factory',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_factory_runs_owner_id ON factory_runs(owner_id);
+CREATE INDEX IF NOT EXISTS ix_factory_runs_run_id ON factory_runs(run_id);
+CREATE INDEX IF NOT EXISTS ix_factory_runs_status ON factory_runs(status);
+CREATE INDEX IF NOT EXISTS ix_factory_runs_owner_created ON factory_runs(owner_id, created_at);
+
+-- ── Phase 6: Durable Workflows & Visual Automations ──────────────────────────
+CREATE TABLE IF NOT EXISTS durable_workflows (
+    id UUID PRIMARY KEY,
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    execution_id VARCHAR(128) NOT NULL UNIQUE,
+    workflow_type VARCHAR(128) NOT NULL,
+    category VARCHAR(32) NOT NULL DEFAULT 'long_running',
+    current_stage VARCHAR(128) NOT NULL DEFAULT 'init',
+    progress_pct DOUBLE PRECISION NOT NULL DEFAULT 0,
+    checkpoint_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    pending_actions_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    completed_actions_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    failures_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    stage_attempts_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    pause_reason TEXT,
+    approval_id VARCHAR(128),
+    backend VARCHAR(32) NOT NULL DEFAULT 'durable_db',
+    metadata_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    started_at TIMESTAMPTZ,
+    status VARCHAR(64) NOT NULL DEFAULT 'pending',
+    scope VARCHAR(64) NOT NULL DEFAULT 'workflow',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_durable_workflows_owner_id ON durable_workflows(owner_id);
+CREATE INDEX IF NOT EXISTS ix_durable_workflows_execution_id ON durable_workflows(execution_id);
+CREATE INDEX IF NOT EXISTS ix_durable_workflows_status ON durable_workflows(status);
+CREATE INDEX IF NOT EXISTS ix_durable_workflows_owner_created ON durable_workflows(owner_id, created_at);
+
+CREATE TABLE IF NOT EXISTS saved_workflows (
+    id UUID PRIMARY KEY,
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    workflow_id VARCHAR(128) NOT NULL UNIQUE,
+    name VARCHAR(200) NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    category VARCHAR(32) NOT NULL DEFAULT 'long_running',
+    definition_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    trigger_type VARCHAR(32) NOT NULL DEFAULT 'one_time',
+    trigger_config_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    status VARCHAR(64) NOT NULL DEFAULT 'active',
+    scope VARCHAR(64) NOT NULL DEFAULT 'workflow',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_saved_workflows_owner_id ON saved_workflows(owner_id);
+CREATE INDEX IF NOT EXISTS ix_saved_workflows_workflow_id ON saved_workflows(workflow_id);
+CREATE INDEX IF NOT EXISTS ix_saved_workflows_status ON saved_workflows(status);
+
+CREATE TABLE IF NOT EXISTS workflow_schedules (
+    id UUID PRIMARY KEY,
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    schedule_id VARCHAR(128) NOT NULL UNIQUE,
+    workflow_id VARCHAR(128) NOT NULL,
+    workflow_type VARCHAR(128) NOT NULL DEFAULT 'scheduled_task',
+    trigger_type VARCHAR(32) NOT NULL,
+    config_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    triggered_count INTEGER NOT NULL DEFAULT 0,
+    last_triggered_at TIMESTAMPTZ,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    status VARCHAR(64) NOT NULL DEFAULT 'active',
+    scope VARCHAR(64) NOT NULL DEFAULT 'workflow',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_workflow_schedules_owner_id ON workflow_schedules(owner_id);
+CREATE INDEX IF NOT EXISTS ix_workflow_schedules_schedule_id ON workflow_schedules(schedule_id);
+CREATE INDEX IF NOT EXISTS ix_workflow_schedules_workflow_id ON workflow_schedules(workflow_id);
+CREATE INDEX IF NOT EXISTS ix_workflow_schedules_status ON workflow_schedules(status);

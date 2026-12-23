@@ -1,5 +1,10 @@
 [project]
 name = "nexus-provider-adapters"
 version = "0.1.0"
-description = "Model provider adapters for OpenAI, Anthropic, and Ollama"
+description = "Model provider adapters for LiteLLM, OpenAI, Anthropic, and Ollama"
 requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.10.0",
+    "httpx>=0.28.0",
+    "pyyaml>=6.0",
+]

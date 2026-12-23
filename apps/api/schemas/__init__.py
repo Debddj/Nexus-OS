@@ -1,5 +1,145 @@
 """Nexus OS — Shared API Pydantic schemas."""
 
-from .common import HealthResponse
+from .agents import (
+    AgentExecuteRequest,
+    AgentResponse,
+    ApprovalDecisionRequest,
+    ApprovalResponse,
+    ExecutionResponse,
+)
+from .auth import (
+    AuthMeResponse,
+    LoginRequest,
+    LoginResponse,
+    LogoutResponse,
+    UserProfile,
+)
+from .budgets import (
+    BudgetCheckRequest,
+    BudgetCheckResponse,
+    BudgetCreate,
+    BudgetResponse,
+    BudgetUpdate,
+    ModelUsageItem,
+    ModelUsageSummary,
+)
+from .chat import (
+    ChatRequest,
+    ChatResponse,
+    ConversationDetail,
+    ConversationSummary,
+    MessageItem,
+)
+from .common import DeleteResponse, HealthResponse
+from .domain import (
+    MemoryCreateRequest,
+    MemorySearchRequest,
+    MetricsSummaryResponse,
+    ModelInfo,
+    ModelTestResponse,
+    SettingsResponse,
+    SettingsUpdateRequest,
+    UsageMetricsResponse,
+)
+from .events import EventListResponse, EventPublishRequest
+from .models import (
+    BenchmarkCategoryItem,
+    BenchmarkRecordResponse,
+    BenchmarkRunRequest,
+    BenchmarkRunResponse,
+    ModelDetailResponse,
+    ModelDiscoverResponse,
+    ModelRouteRequest,
+    ModelRouteResponse,
+)
+from .orchestration import (
+    IntentClassifyRequest,
+    IntentClassifyResponse,
+    OrchestrationCheckpointResponse,
+    OrchestrationResumeRequest,
+    OrchestrationRunRequest,
+    OrchestrationRunResponse,
+)
+from .projects import (
+    ProjectCreate,
+    ProjectResponse,
+    ProjectUpdate,
+    TaskCreate,
+    TaskResponse,
+    TaskUpdate,
+)
+from .terminal import (
+    TerminalSessionCreateRequest,
+    TerminalSessionResponse,
+)
+from .tools import (
+    ToolApprovalPendingResponse,
+    ToolDefinitionResponse,
+    ToolExecutionResponse,
+    ToolInvokeRequest,
+    ToolInvokeResponse,
+)
 
-__all__ = ["HealthResponse"]
+__all__ = [
+    "AgentExecuteRequest",
+    "AgentResponse",
+    "ApprovalDecisionRequest",
+    "ApprovalResponse",
+    "AuthMeResponse",
+    "BenchmarkCategoryItem",
+    "BenchmarkRecordResponse",
+    "BenchmarkRunRequest",
+    "BenchmarkRunResponse",
+    "BudgetCheckRequest",
+    "BudgetCheckResponse",
+    "BudgetCreate",
+    "BudgetResponse",
+    "BudgetUpdate",
+    "ChatRequest",
+    "ChatResponse",
+    "ConversationDetail",
+    "ConversationSummary",
+    "DeleteResponse",
+    "EventListResponse",
+    "EventPublishRequest",
+    "ExecutionResponse",
+    "HealthResponse",
+    "IntentClassifyRequest",
+    "IntentClassifyResponse",
+    "LoginRequest",
+    "LoginResponse",
+    "LogoutResponse",
+    "MemoryCreateRequest",
+    "MemorySearchRequest",
+    "MessageItem",
+    "MetricsSummaryResponse",
+    "ModelDetailResponse",
+    "ModelDiscoverResponse",
+    "ModelInfo",
+    "ModelRouteRequest",
+    "ModelRouteResponse",
+    "ModelTestResponse",
+    "ModelUsageItem",
+    "ModelUsageSummary",
+    "OrchestrationCheckpointResponse",
+    "OrchestrationResumeRequest",
+    "OrchestrationRunRequest",
+    "OrchestrationRunResponse",
+    "ProjectCreate",
+    "ProjectResponse",
+    "ProjectUpdate",
+    "SettingsResponse",
+    "SettingsUpdateRequest",
+    "TaskCreate",
+    "TaskResponse",
+    "TaskUpdate",
+    "TerminalSessionCreateRequest",
+    "TerminalSessionResponse",
+    "ToolApprovalPendingResponse",
+    "ToolDefinitionResponse",
+    "ToolExecutionResponse",
+    "ToolInvokeRequest",
+    "ToolInvokeResponse",
+    "UsageMetricsResponse",
+    "UserProfile",
+]

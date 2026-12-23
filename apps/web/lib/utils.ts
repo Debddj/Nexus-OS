@@ -92,11 +92,16 @@ export function getProviderColor(provider: string): string {
 export function getStatusColor(status: string): string {
   switch (status) {
     case 'online':
+    case 'configured':
+    case 'local_configured':
     case 'success':
     case 'healthy':
     case 'idle':
+    case 'ready':
+    case 'active':
       return 'var(--status-online)'
     case 'offline':
+    case 'unconfigured':
     case 'unknown':
       return 'var(--status-offline)'
     case 'error':

@@ -3,3 +3,9 @@ name = "nexus-sandbox"
 version = "0.1.0"
 description = "Isolated execution sandbox abstractions for Nexus OS"
 requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.10.0",
+]
+
+[project.optional-dependencies]
+docker = ["docker>=7.1.0"]

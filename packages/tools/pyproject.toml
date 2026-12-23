@@ -1,5 +1,13 @@
 [project]
 name = "nexus-tools"
 version = "0.1.0"
-description = "Shared tool specifications and execution wrappers for Nexus OS"
+description = "Nexus OS tool registry, permission manager, secret redaction, and execution runtimes"
 requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.10.0",
+]
+
+[project.optional-dependencies]
+browser = [
+    "playwright>=1.49.0",
+]

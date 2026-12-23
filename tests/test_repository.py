@@ -1,14 +1,15 @@
 """Smoke tests for Nexus OS repository structure, Phase 0 deliverables, API, and contracts."""
 
 from pathlib import Path
-from fastapi.testclient import TestClient
-from pydantic import ValidationError
-import pytest
 
+import pytest
+from fastapi.testclient import TestClient
 from main import app as api_app
+from pydantic import ValidationError
+
 from apps.voice.agent import VoiceAgent
 from apps.voice.stt import TranscriptSegment
-from apps.worker.workflows import WorkflowDefinition
+from apps.worker.execution import WorkflowDefinition, WorkflowNodeSpec
 from packages.agent_registry import AgentEntry, AgentRegistry
 from packages.contracts import (
     AgentTaskRequest,
@@ -21,7 +22,6 @@ from packages.contracts import (
     ToolInvocationRequest,
 )
 from packages.model_registry import ModelEntry, ModelRegistry
-
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -147,8 +147,12 @@ def test_voice_and_worker_and_registries() -> None:
     handled = agent.handle_transcript(TranscriptSegment(text="hello nexus"))
     assert handled["received_text"] == "hello nexus"
 
-    workflow = WorkflowDefinition(workflow_id="wf-1", name="demo", steps=["plan"])
-    assert workflow.steps == ["plan"]
+    workflow = WorkflowDefinition(
+        workflow_id="wf-1",
+        name="demo",
+        nodes=[WorkflowNodeSpec(node_id="n1", label="plan")],
+    )
+    assert [node.label for node in workflow.nodes] == ["plan"]
 
     agents = AgentRegistry()
     agents.register(AgentEntry(id="a1", name="Planner", role="orchestrator"))

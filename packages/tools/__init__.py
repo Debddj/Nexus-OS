@@ -1,11 +1,150 @@
 """Nexus OS — Tools shared package."""
 
-from dataclasses import dataclass
-from typing import Callable, Any
+from __future__ import annotations
 
+from packages.tools.adapters import (
+    DatabaseAdapter,
+    DatabaseTool,
+    GitHubAdapter,
+    GitHubTool,
+    WebResearchAdapter,
+    WebResearchTool,
+)
+from packages.tools.browser import (
+    DEFAULT_MAX_DOWNLOAD_BYTES,
+    BrowserBackend,
+    BrowserTool,
+    FakeBrowserBackend,
+    PlaywrightBrowserBackend,
+    validate_browser_url,
+)
+from packages.tools.docker_tool import DockerTool
+from packages.tools.exceptions import (
+    ToolAdapterNotConfiguredError,
+    ToolApprovalRequiredError,
+    ToolError,
+    ToolExecutionError,
+    ToolNotFoundError,
+    ToolPathEscapeError,
+    ToolPermissionDeniedError,
+    ToolTimeoutError,
+    ToolValidationError,
+)
+from packages.tools.filesystem import FilesystemTool, resolve_workspace_path
+from packages.tools.git_tool import (
+    GitCommandResult,
+    GitRunner,
+    GitTool,
+    LocalSafeGitRunner,
+    SandboxGitRunner,
+    validate_git_remote_url,
+)
+from packages.tools.history import (
+    ExecutionHistoryStore,
+    InMemoryExecutionHistoryStore,
+    ToolExecutionRecord,
+)
+from packages.tools.permissions import (
+    ALL_TOOL_IDS,
+    LEGACY_CAPABILITY_ALIASES,
+    AgentCapabilityProfile,
+    ApprovalRecord,
+    ApprovalStore,
+    InMemoryApprovalStore,
+    PermissionEvaluation,
+    PermissionManager,
+    PermissionPolicyRule,
+    build_default_agent_profiles,
+    compute_arguments_hash,
+    derive_max_permission_level,
+    human_principal_profile,
+    profile_from_agent_record,
+)
+from packages.tools.redaction import REDACTED_PLACEHOLDER, SecretRedactor, redact_secrets
+from packages.tools.registry import (
+    ToolExecutor,
+    ToolRegistry,
+    create_default_registry,
+)
+from packages.tools.schemas import (
+    BaseTool,
+    ExecutionEnvironment,
+    PermissionLevel,
+    ToolActionSpec,
+    ToolApprovalPolicy,
+    ToolDefinition,
+    ToolErrorPolicy,
+    ToolExecutionContext,
+    ToolHandler,
+    ToolResult,
+    ToolSpec,
+)
+from packages.tools.terminal import TerminalTool
 
-@dataclass
-class ToolSpec:
-    name: str
-    description: str
-    handler: Callable[..., Any] | None = None
+__all__ = [
+    "ALL_TOOL_IDS",
+    "AgentCapabilityProfile",
+    "ApprovalRecord",
+    "ApprovalStore",
+    "BaseTool",
+    "BrowserBackend",
+    "BrowserTool",
+    "DEFAULT_MAX_DOWNLOAD_BYTES",
+    "DatabaseAdapter",
+    "DatabaseTool",
+    "DockerTool",
+    "ExecutionEnvironment",
+    "ExecutionHistoryStore",
+    "FakeBrowserBackend",
+    "FilesystemTool",
+    "GitCommandResult",
+    "GitHubAdapter",
+    "GitHubTool",
+    "GitRunner",
+    "GitTool",
+    "InMemoryApprovalStore",
+    "InMemoryExecutionHistoryStore",
+    "LEGACY_CAPABILITY_ALIASES",
+    "LocalSafeGitRunner",
+    "PermissionEvaluation",
+    "PermissionLevel",
+    "PermissionManager",
+    "PermissionPolicyRule",
+    "PlaywrightBrowserBackend",
+    "REDACTED_PLACEHOLDER",
+    "SandboxGitRunner",
+    "SecretRedactor",
+    "TerminalTool",
+    "ToolActionSpec",
+    "ToolAdapterNotConfiguredError",
+    "ToolApprovalPolicy",
+    "ToolApprovalRequiredError",
+    "ToolDefinition",
+    "ToolError",
+    "ToolErrorPolicy",
+    "ToolExecutionContext",
+    "ToolExecutionError",
+    "ToolExecutionRecord",
+    "ToolExecutor",
+    "ToolHandler",
+    "ToolNotFoundError",
+    "ToolPathEscapeError",
+    "ToolPermissionDeniedError",
+    "ToolRegistry",
+    "ToolResult",
+    "ToolSpec",
+    "ToolTimeoutError",
+    "ToolValidationError",
+    "WebResearchAdapter",
+    "WebResearchTool",
+    "build_default_agent_profiles",
+    "compute_arguments_hash",
+    "create_default_registry",
+    "derive_max_permission_level",
+    "human_principal_profile",
+    "profile_from_agent_record",
+    "redact_secrets",
+    "resolve_workspace_path",
+    "validate_browser_url",
+    "validate_git_remote_url",
+]

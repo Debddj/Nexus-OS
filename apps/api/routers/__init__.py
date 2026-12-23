@@ -1,4 +1,49 @@
-"""
-Nexus OS — API Router Stubs
-All routers for Phase 1 with basic CRUD endpoints.
-"""
+"""Nexus OS — API Routers Package."""
+
+from . import (
+    agents,
+    approvals,
+    auth,
+    automations,
+    budgets,
+    chat,
+    dashboards,
+    events,
+    factory,
+    knowledge,
+    mcp,
+    memory,
+    models,
+    notes,
+    orchestration,
+    projects,
+    search,
+    settings,
+    terminal,
+    tools,
+    workflows,
+)
+
+__all__ = [
+    "agents",
+    "approvals",
+    "auth",
+    "automations",
+    "budgets",
+    "chat",
+    "dashboards",
+    "events",
+    "factory",
+    "knowledge",
+    "mcp",
+    "memory",
+    "models",
+    "notes",
+    "orchestration",
+    "projects",
+    "search",
+    "settings",
+    "terminal",
+    "tools",
+    "workflows",
+]

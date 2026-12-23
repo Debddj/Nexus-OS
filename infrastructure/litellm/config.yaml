@@ -46,6 +46,68 @@ model_list:
       model: anthropic/claude-3-5-haiku-20241022
       api_key: os.environ/ANTHROPIC_API_KEY
 
+  # ── NVIDIA NIM (Free Tier OpenAI-Compatible) ─────────────
+  - model_name: kimi-k3.1-pro
+    litellm_params:
+      model: openai/moonshotai/kimi-k3.1-pro
+      api_base: os.environ/NVIDIA_BASE_URL
+      api_key: os.environ/NVIDIA_API_KEY
+
+  - model_name: minimax-m3.1-flash
+    litellm_params:
+      model: openai/minimaxai/minimax-m3.1-flash
+      api_base: os.environ/NVIDIA_BASE_URL
+      api_key: os.environ/NVIDIA_API_KEY
+
+  - model_name: nemotron-3-ultra-550b
+    litellm_params:
+      model: openai/nvidia/nemotron-3-ultra-550b-a55b
+      api_base: os.environ/NVIDIA_BASE_URL
+      api_key: os.environ/NVIDIA_API_KEY
+
+  - model_name: nemotron-3.5-super-vl-120b
+    litellm_params:
+      model: openai/nvidia/nemotron-3.5-super-vl-120b-a12b
+      api_base: os.environ/NVIDIA_BASE_URL
+      api_key: os.environ/NVIDIA_API_KEY
+
+  - model_name: nemotron-3.5-lightning-30b
+    litellm_params:
+      model: openai/nvidia/nemotron-3.5-lightning-30b-a3b
+      api_base: os.environ/NVIDIA_BASE_URL
+      api_key: os.environ/NVIDIA_API_KEY
+
+  # ── Google Gemini (Free Tier) ────────────────────────────
+  - model_name: gemini-4-hydrogen
+    litellm_params:
+      model: gemini/gemini-4-hydrogen
+      api_key: os.environ/GEMINI_API_KEY
+
+  - model_name: gemini-helium
+    litellm_params:
+      model: gemini/gemini-helium
+      api_key: os.environ/GEMINI_API_KEY
+
+  - model_name: gemini-3.1-flash-lite
+    litellm_params:
+      model: gemini/gemini-3.1-flash-lite
+      api_key: os.environ/GEMINI_API_KEY
+
+  - model_name: gemini-3.5-flash-lite
+    litellm_params:
+      model: gemini/gemini-3.5-flash-lite
+      api_key: os.environ/GEMINI_API_KEY
+
+  - model_name: gemini-3-flash-preview
+    litellm_params:
+      model: gemini/gemini-3-flash-preview
+      api_key: os.environ/GEMINI_API_KEY
+
+  - model_name: gemini-2.5-flash
+    litellm_params:
+      model: gemini/gemini-2.5-flash
+      api_key: os.environ/GEMINI_API_KEY
+
   # ── Ollama (Local) Models ────────────────────────────────
   - model_name: llama3.2
     litellm_params:
@@ -75,6 +137,79 @@ litellm_settings:
     type: redis
     host: redis
     port: 6379
+
+router_settings:
+  routing_strategy: latency-based-routing
+  num_retries: 2
+  timeout: 60
+  cooldown_time: 60
+  allowed_fails: 2
+  enable_pre_call_checks: true
+  fallbacks:
+    - gpt-4o:
+        - claude-sonnet-4
+        - gpt-4o-mini
+        - llama3.2
+    - gpt-4o-mini:
+        - claude-haiku-3.5
+        - llama3.2
+    - o3:
+        - o3-mini
+        - claude-opus-4
+        - deepseek-r1
+    - o3-mini:
+        - claude-sonnet-4
+        - deepseek-r1
+    - codex:
+        - gpt-4o
+        - claude-sonnet-4
+        - qwen2.5-coder
+    - claude-opus-4:
+        - claude-sonnet-4
+        - gpt-4o
+    - claude-sonnet-4:
+        - gpt-4o
+        - claude-haiku-3.5
+        - llama3.2
+    - claude-haiku-3.5:
+        - gpt-4o-mini
+        - llama3.2
+    - qwen2.5-coder:
+        - llama3.2
+        - gpt-4o-mini
+    - deepseek-r1:
+        - o3-mini
+        - claude-sonnet-4
+    - kimi-k3.1-pro:
+        - minimax-m3.1-flash
+        - nemotron-3-ultra-550b
+        - gemini-4-hydrogen
+        - gemini-helium
+    - minimax-m3.1-flash:
+        - nemotron-3.5-super-vl-120b
+        - nemotron-3.5-lightning-30b
+        - gemini-4-hydrogen
+    - nemotron-3-ultra-550b:
+        - nemotron-3.5-super-vl-120b
+        - gemini-3-flash-preview
+        - gemini-2.5-flash
+    - gemini-4-hydrogen:
+        - gemini-helium
+        - gemini-3-flash-preview
+        - gemini-2.5-flash
+        - kimi-k3.1-pro
+    - gemini-helium:
+        - gemini-4-hydrogen
+        - gemini-3-flash-preview
+        - gemini-2.5-flash
+        - minimax-m3.1-flash
+    - gemini-3-flash-preview:
+        - gemini-2.5-flash
+        - gemini-3.1-flash-lite
+        - nemotron-3.5-lightning-30b
+    - gemini-2.5-flash:
+        - gemini-3.1-flash-lite
+        - nemotron-3.5-lightning-30b
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY

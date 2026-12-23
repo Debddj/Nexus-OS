@@ -1,22 +1,35 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
+import { useAuth } from '@/hooks'
 
 export default function BootScreen() {
+  const router = useRouter()
+  const { checkSession } = useAuth()
   const [booted, setBooted] = useState(false)
+  const [targetRoute, setTargetRoute] = useState<'/home' | '/login' | null>(null)
 
   useEffect(() => {
-    // Redirect to dashboard after boot animation
-    const timer = setTimeout(() => setBooted(true), 2200)
-    return () => clearTimeout(timer)
-  }, [])
-
-  useEffect(() => {
-    if (booted) {
-      window.location.href = '/home'
+    let cancelled = false
+    checkSession().then((ok) => {
+      if (!cancelled) {
+        setTargetRoute(ok ? '/home' : '/login')
+      }
+    })
+    const timer = setTimeout(() => setBooted(true), 1600)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
     }
-  }, [booted])
+  }, [checkSession])
+
+  useEffect(() => {
+    if (booted && targetRoute) {
+      router.replace(targetRoute)
+    }
+  }, [booted, targetRoute, router])
 
   return (
     <div className="fixed inset-0 flex items-center justify-center"

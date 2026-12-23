@@ -24,6 +24,11 @@ function getStateColor(state: BrainState): THREE.Color {
   }
 }
 
+// Deterministic scattered subset (~half) so render state does not depend on randomness.
+function shouldActivateNode(index: number): boolean {
+  return (index * 7) % 13 < 7
+}
+
 function NeuralNode({
   position,
   baseColor,
@@ -173,7 +178,7 @@ function NeuralNetwork({ brainState }: { brainState: BrainState }) {
           position={pos}
           baseColor={baseColor}
           activeColor={activeColor}
-          isActive={isActive && Math.random() > 0.5}
+          isActive={isActive && shouldActivateNode(i)}
           size={i < 8 ? 0.06 : i < 28 ? 0.04 : 0.03}
         />
       ))}

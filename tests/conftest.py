@@ -1,7 +1,7 @@
 """Pytest configuration for Nexus OS workspace tests."""
 
-from pathlib import Path
 import sys
+from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 API_DIR = ROOT_DIR / "apps" / "api"
