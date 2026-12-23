@@ -573,6 +573,16 @@ async def test_crud_all_13_models_with_utc_timestamps_and_uuids(tmp_path: Path) 
         await mgr.shutdown()
 
 
+def test_alembic_revision_ids_fit_version_num_column() -> None:
+    from alembic.script import ScriptDirectory
+
+    script = ScriptDirectory.from_config(Config(str(ALEMBIC_INI_PATH)))
+    revisions = list(script.walk_revisions())
+    assert revisions
+    assert len(script.get_heads()) == 1
+    assert all(len(rev.revision) <= 32 for rev in revisions)
+
+
 def test_alembic_upgrade_and_downgrade_sqlite(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     db_file = tmp_path / "alembic_test.db"
     async_url = f"sqlite+aiosqlite:///{db_file}"
@@ -617,7 +627,7 @@ def test_alembic_upgrade_and_downgrade_sqlite(tmp_path: Path, monkeypatch: pytes
     finally:
         sync_engine.dispose()
 
-    command.downgrade(alembic_cfg, "0003_phase3_tools_and_permissions")
+    command.downgrade(alembic_cfg, "0003_phase3_tools_permissions")
 
     sync_engine = create_engine(sync_url)
     try:

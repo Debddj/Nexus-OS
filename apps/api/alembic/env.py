@@ -8,10 +8,11 @@ import sys
 from logging.config import fileConfig
 from pathlib import Path
 
-from alembic import context
-from sqlalchemy import pool
+from sqlalchemy import inspect, pool, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
+
+from alembic import context
 
 API_DIR = Path(__file__).resolve().parents[1]
 if str(API_DIR) not in sys.path:
@@ -30,6 +31,9 @@ target_metadata = Base.metadata
 
 
 _DEFAULT_INI_URL = "postgresql+asyncpg://nexus:nexus_dev_password@localhost:5432/nexus_os"
+_LEGACY_REVISION_IDS = {
+    "0003_phase3_tools_and_permissions": "0003_phase3_tools_permissions",
+}
 
 
 def get_database_url() -> str:
@@ -63,6 +67,20 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
+def _normalize_legacy_revision_ids(connection: Connection) -> None:
+    """Rewrite revision IDs that exceeded Alembic's VARCHAR(32) version column."""
+    if not inspect(connection).has_table("alembic_version"):
+        return
+    for legacy_id, current_id in _LEGACY_REVISION_IDS.items():
+        connection.execute(
+            text(
+                "UPDATE alembic_version SET version_num = :current_id "
+                "WHERE version_num = :legacy_id"
+            ),
+            {"current_id": current_id, "legacy_id": legacy_id},
+        )
+
+
 def do_run_migrations(connection: Connection) -> None:
     """Execute migrations using an active synchronous connection."""
     is_sqlite = connection.dialect.name == "sqlite"
@@ -74,6 +92,7 @@ def do_run_migrations(connection: Connection) -> None:
     )
 
     with context.begin_transaction():
+        _normalize_legacy_revision_ids(connection)
         context.run_migrations()
 
 

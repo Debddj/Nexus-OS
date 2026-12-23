@@ -1,6 +1,6 @@
 """Phase 3 tool executions and permission policies tables.
 
-Revision ID: 0003_phase3_tools_and_permissions
+Revision ID: 0003_phase3_tools_permissions
 Revises: 0002_phase2_model_routing
 Create Date: 2026-12-16 14:00:00
 """
@@ -8,10 +8,11 @@ Create Date: 2026-12-16 14:00:00
 from collections.abc import Sequence
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0003_phase3_tools_and_permissions"
+from alembic import op
+
+revision: str = "0003_phase3_tools_permissions"
 down_revision: str | Sequence[str] | None = "0002_phase2_model_routing"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None

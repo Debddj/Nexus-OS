@@ -1,18 +1,19 @@
 """Phase 4 orchestration runs and persistent checkpoints tables.
 
 Revision ID: 0004_phase4_orchestration
-Revises: 0003_phase3_tools_and_permissions
+Revises: 0003_phase3_tools_permissions
 Create Date: 2026-12-19 09:05:00
 """
 
 from collections.abc import Sequence
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects import postgresql
 
+from alembic import op
+
 revision: str = "0004_phase4_orchestration"
-down_revision: str | Sequence[str] | None = "0003_phase3_tools_and_permissions"
+down_revision: str | Sequence[str] | None = "0003_phase3_tools_permissions"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
