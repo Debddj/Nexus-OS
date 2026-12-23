@@ -1,0 +1,12 @@
+# Loopback-only access to production backing services for a host-launched API.
+# Use with docker-compose.prod.yml when the API/web processes run on the host.
+# Never publish these ports on a public interface.
+
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+
+  redis:
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"

@@ -1,6 +1,11 @@
 # ═══════════════════════════════════════════════════════════════
-# NEXUS OS — Docker Compose (Production)
+# NEXUS OS — Docker Compose (Production Backing Services)
 # ═══════════════════════════════════════════════════════════════
+# Scope: PostgreSQL, Redis, LiteLLM Proxy, and optional Ollama only.
+# This manifest does not build or run the FastAPI API or Next.js web app.
+# For host-launched applications, add docker-compose.prod-host.yml and follow
+# docs/phase-0/development-environment.md.
+#
 # Production posture:
 # - No host port exposure for Postgres, Redis, or Ollama
 # - Private internal network for stateful data services
