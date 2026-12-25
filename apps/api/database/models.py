@@ -998,16 +998,355 @@ class WorkflowSchedule(UUIDTimestampMixin, Base):
     scope: Mapped[str] = mapped_column(String(64), nullable=False, default="workflow")
 
 
+class DurableExecution(UUIDTimestampMixin, Base):
+    """Persisted unified execution lifecycle record (Phase 6.5 Stage 1)."""
+
+    __tablename__ = "durable_execution_records"
+    __table_args__ = (
+        Index("ix_durable_execution_records_owner_created", "owner_id", "created_at"),
+        Index("ix_durable_execution_records_correlation", "correlation_id"),
+    )
+
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    execution_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    request_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    correlation_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    target: Mapped[str] = mapped_column(String(64), nullable=False, default="agent")
+    operation: Mapped[str] = mapped_column(String(128), nullable=False)
+    agent_id: Mapped[str] = mapped_column(String(128), nullable=False, default="system")
+    project_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    task_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    evaluation_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="not_evaluated"
+    )
+    quality_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    recovery_required: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    cancel_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    worker_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+    status: Mapped[str] = mapped_column(String(64), nullable=False, default="pending", index=True)
+    scope: Mapped[str] = mapped_column(String(64), nullable=False, default="execution")
+
+
+class EvaluationOutcome(UUIDTimestampMixin, Base):
+    """Persisted authoritative evaluation outcome (Phase 6.5 Stage 3)."""
+
+    __tablename__ = "evaluation_outcomes"
+    __table_args__ = (
+        Index("ix_evaluation_outcomes_owner_created", "owner_id", "created_at"),
+        Index("ix_evaluation_outcomes_execution_id", "execution_id"),
+    )
+
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    evaluation_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    execution_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    correlation_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    role: Mapped[str] = mapped_column(String(128), nullable=False)
+    input_request: Mapped[str] = mapped_column(Text, nullable=False)
+    expected_result: Mapped[str] = mapped_column(Text, nullable=False)
+    actual_result_json: Mapped[Any | None] = mapped_column(JSONType, nullable=True)
+    evaluation: Mapped[str] = mapped_column(Text, nullable=False)
+    quality_score: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    identified_deficiencies_json: Mapped[list[str]] = mapped_column(
+        JSONType, nullable=False, default=list
+    )
+    recovery_recommendation: Mapped[str] = mapped_column(
+        String(128), nullable=False, default="none"
+    )
+    passed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    status: Mapped[str] = mapped_column(String(64), nullable=False, default="passed", index=True)
+    scope: Mapped[str] = mapped_column(String(64), nullable=False, default="evaluation")
+
+
+class ResourceLease(UUIDTimestampMixin, Base):
+    """Persisted cross-process resource capacity lease (Phase 6.5 Stage 2)."""
+
+    __tablename__ = "resource_leases"
+    __table_args__ = (
+        Index("ix_resource_leases_resource_status", "resource", "status"),
+        Index("ix_resource_leases_provider_status", "provider", "status"),
+        Index("ix_resource_leases_project_status", "project_id", "status"),
+        Index("ix_resource_leases_agent_status", "agent_id", "status"),
+    )
+
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    lease_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    resource: Mapped[str] = mapped_column(String(32), nullable=False)
+    holder: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    provider: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    project_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    agent_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    acquired_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    released_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="active", index=True)
+    scope: Mapped[str] = mapped_column(String(64), nullable=False, default="resource")
+
+
+class ProviderRateLimit(UUIDTimestampMixin, Base):
+    """Durable provider rate-limit cooldown state (Phase 6.5 Stage 2)."""
+
+    __tablename__ = "provider_rate_limits"
+
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    provider: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    until: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="limited", index=True)
+    scope: Mapped[str] = mapped_column(String(64), nullable=False, default="resource")
+
+
+class RepositoryIndexSnapshot(UUIDTimestampMixin, Base):
+    """Persisted project knowledge index snapshot (Phase 6.5 Stage 4)."""
+
+    __tablename__ = "repository_index_snapshots"
+    __table_args__ = (
+        Index("ix_repository_index_snapshots_owner_created", "owner_id", "created_at"),
+    )
+
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    project_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=2)
+    index_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    root_path: Mapped[str] = mapped_column(Text, nullable=False)
+    source_commit: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    fingerprint: Mapped[str] = mapped_column(String(128), nullable=False, default="")
+    snapshot_json: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+    indexed_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="indexed", index=True)
+    scope: Mapped[str] = mapped_column(String(64), nullable=False, default="knowledge")
+
+
+class RepositoryIndexFile(UUIDTimestampMixin, Base):
+    """Persisted per-file metadata, symbols, and embedding (Phase 6.5 Stage 4)."""
+
+    __tablename__ = "repository_index_files"
+    __table_args__ = (
+        Index("ix_repository_index_files_project_path", "project_id", "path"),
+    )
+
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    project_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    path: Mapped[str] = mapped_column(String(512), nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(128), nullable=False, default="")
+    language: Mapped[str] = mapped_column(String(64), nullable=False, default="unknown")
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    symbols_json: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
+    imports_json: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
+    routes_json: Mapped[list[dict[str, str]]] = mapped_column(JSONType, nullable=False, default=list)
+    tables_json: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
+    embedding_json: Mapped[list[float]] = mapped_column(JSONType, nullable=False, default=list)
+    is_doc: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    is_architecture_doc: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="indexed", index=True)
+    scope: Mapped[str] = mapped_column(String(64), nullable=False, default="knowledge")
+
+
+class RepositoryIndexSymbol(UUIDTimestampMixin, Base):
+    """Persisted symbol entry for repository index queries (Phase 6.5 Stage 4)."""
+
+    __tablename__ = "repository_index_symbols"
+    __table_args__ = (
+        Index("ix_repository_index_symbols_project_name", "project_id", "symbol_name"),
+    )
+
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    project_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    file_path: Mapped[str] = mapped_column(String(512), nullable=False)
+    symbol_name: Mapped[str] = mapped_column(String(256), nullable=False)
+    symbol_kind: Mapped[str] = mapped_column(String(32), nullable=False, default="unknown")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="indexed", index=True)
+    scope: Mapped[str] = mapped_column(String(64), nullable=False, default="knowledge")
+
+
+class RepositoryIndexDependency(UUIDTimestampMixin, Base):
+    """Persisted file dependency edge for repository index queries (Phase 6.5 Stage 4)."""
+
+    __tablename__ = "repository_index_dependencies"
+    __table_args__ = (
+        Index("ix_repository_index_dependencies_project_source", "project_id", "source_path"),
+    )
+
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    project_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    source_path: Mapped[str] = mapped_column(String(512), nullable=False)
+    target: Mapped[str] = mapped_column(String(512), nullable=False)
+    dependency_type: Mapped[str] = mapped_column(String(32), nullable=False, default="import")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="indexed", index=True)
+    scope: Mapped[str] = mapped_column(String(64), nullable=False, default="knowledge")
+
+
+class AgentMessageRecord(UUIDTimestampMixin, Base):
+    """Persisted durable inter-agent message (Phase 6.5 Stage 5)."""
+
+    __tablename__ = "agent_messages"
+    __table_args__ = (
+        Index("ix_agent_messages_recipient_status", "recipient", "status"),
+        Index("ix_agent_messages_project_task", "project_id", "task_id"),
+    )
+
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    message_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    correlation_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    sender: Mapped[str] = mapped_column(String(128), nullable=False)
+    recipient: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    message_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    project_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    task_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    payload_json: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+    retry_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    acknowledged_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    processed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending", index=True)
+    scope: Mapped[str] = mapped_column(String(64), nullable=False, default="messaging")
+
+
+class AgentMessageReceipt(UUIDTimestampMixin, Base):
+    """Idempotent per-consumer message processing receipt (Phase 6.5 Stage 5)."""
+
+    __tablename__ = "agent_message_receipts"
+    __table_args__ = (
+        Index("ix_agent_message_receipts_message_consumer", "message_id", "consumer_id"),
+    )
+
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    message_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    consumer_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    processed_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="processed", index=True)
+    scope: Mapped[str] = mapped_column(String(64), nullable=False, default="messaging")
+
+
+class BackgroundJobRecord(UUIDTimestampMixin, Base):
+    """Persisted background job with progress and heartbeat metadata (Phase 6.5 Stage 6)."""
+
+    __tablename__ = "background_jobs"
+    __table_args__ = (
+        Index("ix_background_jobs_status_created", "status", "created_at"),
+    )
+
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    job_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    job_type: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
+    payload_json: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+    result_json: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    max_retries: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    claimed_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    progress: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    progress_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_heartbeat_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="queued", index=True)
+    scope: Mapped[str] = mapped_column(String(64), nullable=False, default="jobs")
+
+
+class BackgroundWorkerRecord(UUIDTimestampMixin, Base):
+    """Registered background worker with heartbeat state (Phase 6.5 Stage 6)."""
+
+    __tablename__ = "background_workers"
+    __table_args__ = (
+        Index("ix_background_workers_queue_status", "queue", "status"),
+    )
+
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    worker_id: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
+    queue: Mapped[str] = mapped_column(String(128), nullable=False, default="default")
+    current_job_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    capabilities_json: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+    registered_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now)
+    last_heartbeat_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="online", index=True)
+    scope: Mapped[str] = mapped_column(String(64), nullable=False, default="jobs")
+
+
 __all__ = [
     "Agent",
+    "AgentMessageReceipt",
+    "AgentMessageRecord",
     "AgentRun",
     "Approval",
     "Artifact",
     "AuditLog",
+    "BackgroundJobRecord",
+    "BackgroundWorkerRecord",
     "Base",
     "Budget",
     "Conversation",
+    "DurableExecution",
     "DurableWorkflow",
+    "EvaluationOutcome",
     "Execution",
     "FactoryRun",
     "JSONType",
@@ -1019,6 +1358,12 @@ __all__ = [
     "OrchestrationRun",
     "PermissionPolicy",
     "Project",
+    "ProviderRateLimit",
+    "RepositoryIndexDependency",
+    "RepositoryIndexFile",
+    "RepositoryIndexSnapshot",
+    "RepositoryIndexSymbol",
+    "ResourceLease",
     "SavedWorkflow",
     "Session",
     "Task",

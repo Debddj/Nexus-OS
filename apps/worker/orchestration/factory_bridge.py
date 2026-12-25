@@ -39,6 +39,71 @@ class UnifiedFactoryExecutionHandler:
         self.execution_manager = execution_manager or UnifiedExecutionManager()
         if not self.execution_manager.has_handler(ExecutionTarget.AGENT):
             register_agent_handler(self.execution_manager, self.executor)
+        if not self.execution_manager.has_handler(ExecutionTarget.WORKFLOW):
+            self.execution_manager.register_handler(
+                ExecutionTarget.WORKFLOW, self._execute_factory_workflow
+            )
+
+    async def _execute_factory_workflow(self, request: ExecutionRequest) -> dict[str, Any]:
+        payload = request.payload
+        workspace = Path(str(payload["workspace_path"]))
+        result: FactoryRunResult = await self.factory_runner.run(
+            project_name=str(payload.get("project_name") or "factory-project"),
+            request=str(payload.get("request") or ""),
+            workspace_path=workspace,
+        )
+        repo_ctx = self.repo_indexer.scan(workspace) if workspace.exists() else {}
+        # Return a JSON-safe summary so evaluation outcomes can be persisted.
+        return {
+            "status": result.status,
+            "run_id": result.run_id,
+            "escalation_reason": result.escalation_reason,
+            "failed_task_ids": [t.task_id for t in result.tasks if t.status == "failed"],
+            "tasks": [
+                {
+                    "task_id": t.task_id,
+                    "title": t.title,
+                    "assigned_agent": t.assigned_agent,
+                    "status": t.status,
+                    "error": t.error,
+                }
+                for t in result.tasks
+            ],
+            "documents": list(result.delivery.documents) if result.delivery else [],
+            "workspace_path": str(workspace),
+            "repo_context": repo_ctx,
+        }
+
+    def _failed_workflow_outcome(
+        self, state: NexusState, unified: Any
+    ) -> dict[str, Any]:
+        error = (
+            unified.error
+            or unified.recovery_recommendation
+            or f"Factory execution ended with status '{unified.status}'."
+        )
+        return {
+            "completed_tasks": [],
+            "failed_tasks": [
+                {
+                    "task_id": "software_factory",
+                    "title": state.user_request[:80],
+                    "agent_id": "software_factory",
+                    "error": error,
+                    "execution_status": unified.status,
+                    "evaluation_status": unified.evaluation_status,
+                    "recovery_required": unified.recovery_required,
+                    "correlation_id": unified.correlation_id,
+                }
+            ],
+            "artifacts": [],
+            "tokens_used_delta": 0,
+            "error": error,
+            "summary": (
+                f"Factory run did not execute via unified runtime "
+                f"({unified.status}, evaluation={unified.evaluation_status})."
+            ),
+        }
 
     async def handle(self, state: NexusState) -> dict[str, Any]:
         """Execute a LangGraph NexusState via the unified factory/runtime pipeline."""
@@ -117,46 +182,115 @@ class UnifiedFactoryExecutionHandler:
         project_slug = state.project_id or state.request_id
         workspace = self.workspaces_root / project_slug
         workspace.mkdir(parents=True, exist_ok=True)
-        repo_ctx = self.repo_indexer.scan(workspace)
+        project_name = str(state.metadata.get("project_name") or project_slug)
 
-        result: FactoryRunResult = await self.factory_runner.run(
-            project_name=str(state.metadata.get("project_name") or project_slug),
-            request=state.user_request,
-            workspace_path=workspace,
+        unified = await self.execution_manager.execute(
+            ExecutionRequest(
+                target=ExecutionTarget.WORKFLOW,
+                operation="run_software_factory",
+                expected_result="Software factory run completed with all required artifacts.",
+                payload={
+                    "project_name": project_name,
+                    "request": state.user_request,
+                    "workspace_path": str(workspace),
+                    "run_id": state.thread_id,
+                },
+                context=ExecutionContext(
+                    project_id=state.project_id,
+                    task_id=state.request_id,
+                    agent_id="software_factory",
+                    trace_id=state.request_id,
+                    permission_level="workspace_write",
+                ),
+                required_permission="workspace_write",
+            )
         )
+        output = unified.output if isinstance(unified.output, dict) else {}
+        tasks = output.get("tasks") if isinstance(output.get("tasks"), list) else []
         completed = [
             {
-                "task_id": t.task_id,
-                "title": t.title,
-                "agent_id": t.assigned_agent,
-                "status": t.status,
+                "task_id": t.get("task_id"),
+                "title": t.get("title"),
+                "agent_id": t.get("assigned_agent"),
+                "status": t.get("status"),
             }
-            for t in result.tasks
-            if t.status == "completed"
+            for t in tasks
+            if isinstance(t, dict) and t.get("status") == "completed"
         ]
         failed = [
             {
-                "task_id": t.task_id,
-                "title": t.title,
-                "agent_id": t.assigned_agent,
-                "error": t.error,
+                "task_id": t.get("task_id"),
+                "title": t.get("title"),
+                "agent_id": t.get("assigned_agent"),
+                "error": t.get("error"),
             }
-            for t in result.tasks
-            if t.status == "failed"
+            for t in tasks
+            if isinstance(t, dict) and t.get("status") == "failed"
         ]
+        factory_status = output.get("status")
+        factory_run_id = output.get("run_id")
+        accepted = (
+            unified.status == "completed"
+            and unified.evaluation_status != "failed"
+            and factory_status in (None, "completed")
+        )
+        if not accepted:
+            failure_error = (
+                unified.error
+                or output.get("escalation_reason")
+                or unified.recovery_recommendation
+                or f"Software factory run finished with status '{factory_status or unified.status}'."
+            )
+            if not failed:
+                failed = [
+                    {
+                        "task_id": "software_factory",
+                        "title": state.user_request[:80],
+                        "agent_id": "software_factory",
+                        "error": failure_error,
+                    }
+                ]
+            return {
+                "completed_tasks": completed,
+                "failed_tasks": failed,
+                "artifacts": [],
+                "tokens_used_delta": 0,
+                "error": failure_error,
+                "summary": (
+                    f"Factory run {factory_run_id or state.thread_id} failed via unified runtime "
+                    f"({unified.status}, evaluation={unified.evaluation_status})."
+                ),
+                "evaluation": unified.evaluation,
+                "evaluation_status": unified.evaluation_status,
+                "quality_score": unified.quality_score,
+                "recovery_required": unified.recovery_required,
+                "recovery_recommendation": unified.recovery_recommendation,
+                "correlation_id": unified.correlation_id,
+                "execution_id": unified.metadata.get("execution_id"),
+                **({"factory_run_id": factory_run_id} if factory_run_id else {}),
+            }
+
+        documents = output.get("documents") if isinstance(output.get("documents"), list) else []
         artifacts = [
             {"name": doc, "path": str(workspace / doc), "type": "documentation"}
-            for doc in (result.delivery.documents if result.delivery else [])
+            for doc in documents
         ]
+        repo_ctx = output.get("repo_context") if isinstance(output.get("repo_context"), dict) else {}
         return {
             "completed_tasks": completed,
             "failed_tasks": failed,
             "artifacts": artifacts,
             "tokens_used_delta": 0,
-            "error": result.escalation_reason if result.status != "completed" else None,
+            "error": None,
             "summary": (
-                f"Factory run {result.run_id} finished with status '{result.status}' "
+                f"Factory run {factory_run_id} finished with status '{factory_status}' "
                 f"(languages={repo_ctx.get('languages', [])})."
             ),
-            "factory_run_id": result.run_id,
+            "evaluation": unified.evaluation,
+            "evaluation_status": unified.evaluation_status,
+            "quality_score": unified.quality_score,
+            "recovery_required": unified.recovery_required,
+            "correlation_id": unified.correlation_id,
+            "execution_id": unified.metadata.get("execution_id"),
+            **({"factory_run_id": factory_run_id} if factory_run_id else {}),
         }

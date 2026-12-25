@@ -13,7 +13,7 @@ import sqlite3
 import threading
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -38,6 +38,11 @@ class BackgroundJob(BaseModel):
     max_retries: int = 0
     claimed_by: str | None = None
     lease_expires_at: datetime | None = None
+    progress: float = 0.0
+    progress_message: str | None = None
+    last_heartbeat_at: datetime | None = None
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
@@ -129,6 +134,10 @@ class InMemoryJobStore:
                     "claimed_by": worker_id,
                     "attempts": job.attempts + 1,
                     "lease_expires_at": now + timedelta(seconds=lease_seconds),
+                    "progress": 0.0,
+                    "progress_message": "running",
+                    "started_at": job.started_at or now,
+                    "last_heartbeat_at": now,
                     "updated_at": now,
                 }
             )
@@ -151,6 +160,10 @@ class InMemoryJobStore:
                     "claimed_by": worker_id,
                     "attempts": job.attempts + 1,
                     "lease_expires_at": now + timedelta(seconds=lease_seconds),
+                    "progress": 0.0,
+                    "progress_message": "running",
+                    "started_at": job.started_at or now,
+                    "last_heartbeat_at": now,
                     "updated_at": now,
                 }
             )
@@ -164,7 +177,11 @@ class InMemoryJobStore:
                 return False
             now = _utc_now()
             self._jobs[job_id] = job.model_copy(
-                update={"lease_expires_at": now + timedelta(seconds=lease_seconds), "updated_at": now}
+                update={
+                    "lease_expires_at": now + timedelta(seconds=lease_seconds),
+                    "last_heartbeat_at": now,
+                    "updated_at": now,
+                }
             )
             return True
 
@@ -177,7 +194,14 @@ class InMemoryJobStore:
                 return job, False
             now = _utc_now()
             updated = job.model_copy(
-                update={"status": "cancelled", "cancel_requested": True, "updated_at": now}
+                update={
+                    "status": "cancelled",
+                    "cancel_requested": True,
+                    "progress_message": "cancelled",
+                    "completed_at": now,
+                    "lease_expires_at": None,
+                    "updated_at": now,
+                }
             )
             self._jobs[job_id] = updated
             return updated, True
@@ -197,6 +221,8 @@ class InMemoryJobStore:
                             "status": "queued",
                             "claimed_by": None,
                             "lease_expires_at": None,
+                            "progress": 0.0,
+                            "progress_message": "requeued after worker lease expiry",
                             "error": "Worker lease expired; job requeued.",
                             "updated_at": current,
                         }
@@ -207,13 +233,354 @@ class InMemoryJobStore:
                             "status": "failed",
                             "claimed_by": None,
                             "lease_expires_at": None,
+                            "progress_message": "failed after worker lease expiry",
                             "error": "Worker lease expired; job marked failed.",
+                            "completed_at": current,
                             "updated_at": current,
                         }
                     )
                 self._jobs[job_id] = updated
                 recovered.append(updated)
         return recovered
+
+
+_UNSET: Any = object()
+
+
+class WorkerRecord(BaseModel):
+    """Durable registration and heartbeat state for a background worker."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    worker_id: str
+    queue: str = "default"
+    current_job_id: str | None = None
+    capabilities: list[str] = Field(default_factory=list)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    registered_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    last_heartbeat_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    status: str = "online"  # online | busy | offline | stale
+
+
+class WorkerRegistry(Protocol):
+    def register(
+        self,
+        worker_id: str,
+        *,
+        queue: str = "default",
+        capabilities: list[str] | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> WorkerRecord: ...
+
+    def heartbeat(
+        self,
+        worker_id: str,
+        *,
+        current_job_id: Any = _UNSET,
+        status: str | None = None,
+    ) -> WorkerRecord | None: ...
+
+    def get(self, worker_id: str) -> WorkerRecord | None: ...
+
+    def list_workers(self, *, status: str | None = None) -> list[WorkerRecord]: ...
+
+    def unregister(self, worker_id: str) -> bool: ...
+
+    def mark_stale(
+        self, *, stale_after_seconds: float, now: datetime | None = None
+    ) -> list[WorkerRecord]: ...
+
+
+class InMemoryWorkerRegistry:
+    """Volatile worker registry for unit tests and single-process usage."""
+
+    def __init__(self) -> None:
+        self._workers: dict[str, WorkerRecord] = {}
+        self._lock = threading.Lock()
+
+    def register(
+        self,
+        worker_id: str,
+        *,
+        queue: str = "default",
+        capabilities: list[str] | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> WorkerRecord:
+        now = _utc_now()
+        record = WorkerRecord(
+            worker_id=worker_id,
+            queue=queue,
+            capabilities=list(capabilities or []),
+            metadata=dict(metadata or {}),
+            registered_at=now,
+            last_heartbeat_at=now,
+            status="online",
+            current_job_id=None,
+        )
+        with self._lock:
+            self._workers[worker_id] = record
+        return record
+
+    def heartbeat(
+        self,
+        worker_id: str,
+        *,
+        current_job_id: Any = _UNSET,
+        status: str | None = None,
+    ) -> WorkerRecord | None:
+        with self._lock:
+            record = self._workers.get(worker_id)
+            if record is None:
+                return None
+            now = _utc_now()
+            update: dict[str, Any] = {
+                "last_heartbeat_at": now,
+                "status": status or record.status,
+            }
+            if current_job_id is not _UNSET:
+                update["current_job_id"] = current_job_id
+            updated = record.model_copy(update=update)
+            self._workers[worker_id] = updated
+            return updated
+
+    def get(self, worker_id: str) -> WorkerRecord | None:
+        with self._lock:
+            return self._workers.get(worker_id)
+
+    def list_workers(self, *, status: str | None = None) -> list[WorkerRecord]:
+        with self._lock:
+            items = list(self._workers.values())
+        if status is not None:
+            items = [w for w in items if w.status == status]
+        items.sort(key=lambda w: w.worker_id)
+        return items
+
+    def unregister(self, worker_id: str) -> bool:
+        with self._lock:
+            record = self._workers.get(worker_id)
+            if record is None:
+                return False
+            self._workers[worker_id] = record.model_copy(
+                update={
+                    "status": "offline",
+                    "current_job_id": None,
+                    "last_heartbeat_at": _utc_now(),
+                }
+            )
+            return True
+
+    def mark_stale(
+        self, *, stale_after_seconds: float, now: datetime | None = None
+    ) -> list[WorkerRecord]:
+        current = now or _utc_now()
+        cutoff = current - timedelta(seconds=stale_after_seconds)
+        marked: list[WorkerRecord] = []
+        with self._lock:
+            for worker_id, record in list(self._workers.items()):
+                if record.status == "offline":
+                    continue
+                if record.last_heartbeat_at > cutoff:
+                    continue
+                updated = record.model_copy(
+                    update={"status": "stale", "current_job_id": None}
+                )
+                self._workers[worker_id] = updated
+                marked.append(updated)
+        return marked
+
+
+class SQLiteWorkerRegistry:
+    """Cross-process durable worker registration and heartbeat registry."""
+
+    def __init__(self, db_path: Path | str | None = None) -> None:
+        self.path = Path(db_path) if db_path is not None else default_job_db_path()
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
+        self._conn = sqlite3.connect(str(self.path), check_same_thread=False, timeout=30.0)
+        self._conn.row_factory = sqlite3.Row
+        with self._lock:
+            self._conn.execute("PRAGMA journal_mode=WAL")
+            self._conn.execute("PRAGMA busy_timeout=30000")
+            self._conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS background_workers (
+                    worker_id TEXT PRIMARY KEY,
+                    queue TEXT NOT NULL DEFAULT 'default',
+                    current_job_id TEXT,
+                    capabilities_json TEXT NOT NULL DEFAULT '[]',
+                    metadata_json TEXT NOT NULL DEFAULT '{}',
+                    registered_at TEXT NOT NULL,
+                    last_heartbeat_at TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'online'
+                )
+                """
+            )
+            self._conn.commit()
+
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()
+
+    @staticmethod
+    def _row_to_record(row: sqlite3.Row) -> WorkerRecord:
+        now = _utc_now()
+        return WorkerRecord(
+            worker_id=row["worker_id"],
+            queue=row["queue"],
+            current_job_id=row["current_job_id"],
+            capabilities=json.loads(row["capabilities_json"] or "[]"),
+            metadata=json.loads(row["metadata_json"] or "{}"),
+            registered_at=_parse_dt(row["registered_at"]) or now,
+            last_heartbeat_at=_parse_dt(row["last_heartbeat_at"]) or now,
+            status=row["status"],
+        )
+
+    def register(
+        self,
+        worker_id: str,
+        *,
+        queue: str = "default",
+        capabilities: list[str] | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> WorkerRecord:
+        now = _utc_now()
+        record = WorkerRecord(
+            worker_id=worker_id,
+            queue=queue,
+            capabilities=list(capabilities or []),
+            metadata=dict(metadata or {}),
+            registered_at=now,
+            last_heartbeat_at=now,
+            status="online",
+            current_job_id=None,
+        )
+        with self._lock, self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO background_workers (
+                    worker_id, queue, current_job_id, capabilities_json, metadata_json,
+                    registered_at, last_heartbeat_at, status
+                ) VALUES (?, ?, NULL, ?, ?, ?, ?, 'online')
+                ON CONFLICT(worker_id) DO UPDATE SET
+                    queue = excluded.queue,
+                    current_job_id = NULL,
+                    capabilities_json = excluded.capabilities_json,
+                    metadata_json = excluded.metadata_json,
+                    registered_at = excluded.registered_at,
+                    last_heartbeat_at = excluded.last_heartbeat_at,
+                    status = 'online'
+                """,
+                (
+                    worker_id,
+                    queue,
+                    json.dumps(record.capabilities, ensure_ascii=False),
+                    json.dumps(record.metadata, ensure_ascii=False),
+                    _iso(record.registered_at),
+                    _iso(record.last_heartbeat_at),
+                ),
+            )
+        return record
+
+    def heartbeat(
+        self,
+        worker_id: str,
+        *,
+        current_job_id: Any = _UNSET,
+        status: str | None = None,
+    ) -> WorkerRecord | None:
+        with self._lock, self._conn:
+            row = self._conn.execute(
+                "SELECT * FROM background_workers WHERE worker_id = ?", (worker_id,)
+            ).fetchone()
+            if row is None:
+                return None
+            record = self._row_to_record(row)
+            now = _utc_now()
+            update: dict[str, Any] = {
+                "last_heartbeat_at": now,
+                "status": status or record.status,
+            }
+            if current_job_id is not _UNSET:
+                update["current_job_id"] = current_job_id
+            updated = record.model_copy(update=update)
+            self._conn.execute(
+                """
+                UPDATE background_workers SET
+                    current_job_id = ?, last_heartbeat_at = ?, status = ?
+                WHERE worker_id = ?
+                """,
+                (
+                    updated.current_job_id,
+                    _iso(updated.last_heartbeat_at),
+                    updated.status,
+                    worker_id,
+                ),
+            )
+        return updated
+
+    def get(self, worker_id: str) -> WorkerRecord | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM background_workers WHERE worker_id = ?", (worker_id,)
+            ).fetchone()
+        return self._row_to_record(row) if row is not None else None
+
+    def list_workers(self, *, status: str | None = None) -> list[WorkerRecord]:
+        with self._lock:
+            if status is None:
+                rows = self._conn.execute(
+                    "SELECT * FROM background_workers ORDER BY worker_id"
+                ).fetchall()
+            else:
+                rows = self._conn.execute(
+                    "SELECT * FROM background_workers WHERE status = ? ORDER BY worker_id",
+                    (status,),
+                ).fetchall()
+        return [self._row_to_record(row) for row in rows]
+
+    def unregister(self, worker_id: str) -> bool:
+        with self._lock, self._conn:
+            cur = self._conn.execute(
+                """
+                UPDATE background_workers
+                SET status = 'offline', current_job_id = NULL, last_heartbeat_at = ?
+                WHERE worker_id = ?
+                """,
+                (_iso(_utc_now()), worker_id),
+            )
+            return cur.rowcount > 0
+
+    def mark_stale(
+        self, *, stale_after_seconds: float, now: datetime | None = None
+    ) -> list[WorkerRecord]:
+        current = now or _utc_now()
+        cutoff = current - timedelta(seconds=stale_after_seconds)
+        marked: list[WorkerRecord] = []
+        with self._lock, self._conn:
+            rows = self._conn.execute(
+                "SELECT * FROM background_workers WHERE status != 'offline'"
+            ).fetchall()
+            for row in rows:
+                record = self._row_to_record(row)
+                if record.last_heartbeat_at > cutoff:
+                    continue
+                updated = record.model_copy(
+                    update={
+                        "status": "stale",
+                        "current_job_id": None,
+                        "last_heartbeat_at": current,
+                    }
+                )
+                self._conn.execute(
+                    """
+                    UPDATE background_workers
+                    SET status = 'stale', current_job_id = NULL, last_heartbeat_at = ?
+                    WHERE worker_id = ?
+                    """,
+                    (_iso(current), record.worker_id),
+                )
+                marked.append(updated)
+        return marked
 
 
 class SQLiteJobStore:
@@ -244,11 +611,35 @@ class SQLiteJobStore:
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
                     claimed_by TEXT,
-                    lease_expires_at TEXT
+                    lease_expires_at TEXT,
+                    progress REAL NOT NULL DEFAULT 0,
+                    progress_message TEXT,
+                    last_heartbeat_at TEXT,
+                    started_at TEXT,
+                    completed_at TEXT
                 )
                 """
             )
+            self._ensure_columns()
             self._conn.commit()
+
+    def _ensure_columns(self) -> None:
+        existing = {
+            row["name"]
+            for row in self._conn.execute("PRAGMA table_info(background_jobs)").fetchall()
+        }
+        migrations = {
+            "progress": "REAL NOT NULL DEFAULT 0",
+            "progress_message": "TEXT",
+            "last_heartbeat_at": "TEXT",
+            "started_at": "TEXT",
+            "completed_at": "TEXT",
+        }
+        for column, definition in migrations.items():
+            if column not in existing:
+                self._conn.execute(
+                    f"ALTER TABLE background_jobs ADD COLUMN {column} {definition}"
+                )
 
     def close(self) -> None:
         with self._lock:
@@ -271,6 +662,11 @@ class SQLiteJobStore:
             updated_at=_parse_dt(row["updated_at"]) or _utc_now(),
             claimed_by=row["claimed_by"],
             lease_expires_at=_parse_dt(row["lease_expires_at"]),
+            progress=float(row["progress"] or 0.0),
+            progress_message=row["progress_message"],
+            last_heartbeat_at=_parse_dt(row["last_heartbeat_at"]),
+            started_at=_parse_dt(row["started_at"]),
+            completed_at=_parse_dt(row["completed_at"]),
         )
 
     def _write_job(self, job: BackgroundJob, *, insert: bool) -> None:
@@ -282,8 +678,9 @@ class SQLiteJobStore:
                 INSERT INTO background_jobs (
                     job_id, job_type, owner_id, payload_json, status, result_json, error,
                     cancel_requested, attempts, max_retries, created_at, updated_at,
-                    claimed_by, lease_expires_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    claimed_by, lease_expires_at, progress, progress_message,
+                    last_heartbeat_at, started_at, completed_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     job.job_id,
@@ -300,6 +697,11 @@ class SQLiteJobStore:
                     _iso(job.updated_at),
                     job.claimed_by,
                     _iso(job.lease_expires_at) if job.lease_expires_at else None,
+                    job.progress,
+                    job.progress_message,
+                    _iso(job.last_heartbeat_at) if job.last_heartbeat_at else None,
+                    _iso(job.started_at) if job.started_at else None,
+                    _iso(job.completed_at) if job.completed_at else None,
                 ),
             )
         else:
@@ -308,7 +710,9 @@ class SQLiteJobStore:
                 UPDATE background_jobs SET
                     job_type = ?, owner_id = ?, payload_json = ?, status = ?, result_json = ?,
                     error = ?, cancel_requested = ?, attempts = ?, max_retries = ?,
-                    updated_at = ?, claimed_by = ?, lease_expires_at = ?
+                    updated_at = ?, claimed_by = ?, lease_expires_at = ?,
+                    progress = ?, progress_message = ?, last_heartbeat_at = ?,
+                    started_at = ?, completed_at = ?
                 WHERE job_id = ?
                 """,
                 (
@@ -324,6 +728,11 @@ class SQLiteJobStore:
                     _iso(job.updated_at),
                     job.claimed_by,
                     _iso(job.lease_expires_at) if job.lease_expires_at else None,
+                    job.progress,
+                    job.progress_message,
+                    _iso(job.last_heartbeat_at) if job.last_heartbeat_at else None,
+                    _iso(job.started_at) if job.started_at else None,
+                    _iso(job.completed_at) if job.completed_at else None,
                     job.job_id,
                 ),
             )
@@ -367,6 +776,10 @@ class SQLiteJobStore:
                 "claimed_by": worker_id,
                 "attempts": job.attempts + 1,
                 "lease_expires_at": now + timedelta(seconds=lease_seconds),
+                "progress": 0.0,
+                "progress_message": "running",
+                "started_at": job.started_at or now,
+                "last_heartbeat_at": now,
                 "updated_at": now,
             }
         )
@@ -417,11 +830,12 @@ class SQLiteJobStore:
             cur = self._conn.execute(
                 """
                 UPDATE background_jobs
-                SET lease_expires_at = ?, updated_at = ?
+                SET lease_expires_at = ?, last_heartbeat_at = ?, updated_at = ?
                 WHERE job_id = ? AND status = 'running' AND claimed_by = ?
                 """,
                 (
                     _iso(now + timedelta(seconds=lease_seconds)),
+                    _iso(now),
                     _iso(now),
                     job_id,
                     worker_id,
@@ -449,6 +863,9 @@ class SQLiteJobStore:
                     update={
                         "status": "cancelled",
                         "cancel_requested": True,
+                        "progress_message": "cancelled",
+                        "completed_at": now,
+                        "lease_expires_at": None,
                         "updated_at": now,
                     }
                 )
@@ -478,6 +895,8 @@ class SQLiteJobStore:
                                 "status": "queued",
                                 "claimed_by": None,
                                 "lease_expires_at": None,
+                                "progress": 0.0,
+                                "progress_message": "requeued after worker lease expiry",
                                 "error": "Worker lease expired; job requeued.",
                                 "updated_at": current,
                             }
@@ -488,7 +907,9 @@ class SQLiteJobStore:
                                 "status": "failed",
                                 "claimed_by": None,
                                 "lease_expires_at": None,
+                                "progress_message": "failed after worker lease expiry",
                                 "error": "Worker lease expired; job marked failed.",
+                                "completed_at": current,
                                 "updated_at": current,
                             }
                         )

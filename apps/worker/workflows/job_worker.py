@@ -36,11 +36,20 @@ async def run_worker(*, poll_interval: float = 0.5) -> None:
     recovered = queue.recover_stale_jobs()
     if recovered:
         logger.info("Recovered %d stale background job(s).", len(recovered))
-    while True:
-        queue.recover_stale_jobs()
-        job = await queue.run_next()
-        if job is None:
-            await asyncio.sleep(poll_interval)
+    stale_workers = queue.recover_stale_workers(
+        stale_after_seconds=max(300.0, queue.lease_seconds * 3)
+    )
+    if stale_workers:
+        logger.info("Marked %d stale worker(s) offline.", len(stale_workers))
+    try:
+        while True:
+            queue.heartbeat_worker(current_job_id=None, status="online")
+            queue.recover_stale_jobs()
+            job = await queue.run_next()
+            if job is None:
+                await asyncio.sleep(poll_interval)
+    finally:
+        queue.worker_registry.unregister(queue.worker_id)
 
 
 def main() -> None:  # pragma: no cover - process entrypoint

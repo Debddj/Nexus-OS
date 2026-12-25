@@ -1,29 +1,40 @@
 """Nexus OS — Optional Celery adapter for durable background jobs.
 
-Celery is imported lazily by callers that opt into ``NEXUS_JOB_DISPATCH=celery``
-so local/test environments do not require a broker. Configure the broker via
-``CELERY_BROKER_URL`` (Redis or RabbitMQ); job records remain in the shared
-durable job store.
+Celery is imported lazily so local/test environments do not require the
+dependency or a broker. Configure the broker via ``CELERY_BROKER_URL``
+(Redis or RabbitMQ); job records remain in the shared durable job store.
 """
 
 from __future__ import annotations
 
 import asyncio
 import os
-
-from celery import Celery  # type: ignore[import-not-found]
+from typing import Any
 
 from apps.worker.workflows.background_jobs import BackgroundJobQueue
 from apps.worker.workflows.factory_job_runner import run_factory_job
 
-celery_app = Celery(
-    "nexus",
-    broker=os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0"),
-)
-celery_app.conf.task_always_eager = (
-    os.environ.get("CELERY_TASK_ALWAYS_EAGER", "false").lower() == "true"
-)
-celery_app.conf.task_default_queue = "nexus.jobs"
+celery_app: Any = None
+
+
+def get_celery_app() -> Any:
+    """Create and cache the Celery application on first opt-in use."""
+    global celery_app
+    if celery_app is not None:
+        return celery_app
+    from celery import Celery  # type: ignore[import-not-found]
+
+    app = Celery(
+        "nexus",
+        broker=os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0"),
+    )
+    app.conf.task_always_eager = (
+        os.environ.get("CELERY_TASK_ALWAYS_EAGER", "false").lower() == "true"
+    )
+    app.conf.task_default_queue = "nexus.jobs"
+    app.task(name="nexus.jobs.run")(run_job_task)
+    celery_app = app
+    return app
 
 
 async def _run_job_async(job_id: str) -> dict | None:
@@ -33,11 +44,14 @@ async def _run_job_async(job_id: str) -> dict | None:
     return job.model_dump(mode="json") if job is not None else None
 
 
-@celery_app.task(name="nexus.jobs.run")
 def run_job_task(job_id: str) -> dict | None:
     return asyncio.run(_run_job_async(job_id))
 
 
 def dispatch_job(job_id: str) -> None:
-    """Send a persisted job id to the Celery queue."""
-    run_job_task.delay(job_id)
+    """Send a persisted job id to the configured Celery queue."""
+    app = get_celery_app()
+    task = app.tasks.get("nexus.jobs.run")
+    if task is None:
+        task = app.task(name="nexus.jobs.run")(run_job_task)
+    task.delay(job_id)

@@ -648,3 +648,244 @@ CREATE INDEX IF NOT EXISTS ix_workflow_schedules_owner_id ON workflow_schedules(
 CREATE INDEX IF NOT EXISTS ix_workflow_schedules_schedule_id ON workflow_schedules(schedule_id);
 CREATE INDEX IF NOT EXISTS ix_workflow_schedules_workflow_id ON workflow_schedules(workflow_id);
 CREATE INDEX IF NOT EXISTS ix_workflow_schedules_status ON workflow_schedules(status);
+
+-- Phase 6.5: Execution Infrastructure & Reliability
+CREATE TABLE IF NOT EXISTS durable_execution_records (
+    id UUID PRIMARY KEY,
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    execution_id VARCHAR(128) NOT NULL UNIQUE,
+    request_id VARCHAR(128) NOT NULL,
+    correlation_id VARCHAR(128),
+    target VARCHAR(64) NOT NULL DEFAULT 'agent',
+    operation VARCHAR(128) NOT NULL,
+    agent_id VARCHAR(128) NOT NULL DEFAULT 'system',
+    project_id VARCHAR(128),
+    task_id VARCHAR(128),
+    evaluation_status VARCHAR(32) NOT NULL DEFAULT 'not_evaluated',
+    quality_score DOUBLE PRECISION,
+    recovery_required BOOLEAN NOT NULL DEFAULT FALSE,
+    error TEXT,
+    cancel_requested BOOLEAN NOT NULL DEFAULT FALSE,
+    cancel_reason TEXT,
+    worker_id VARCHAR(128),
+    lease_expires_at TIMESTAMPTZ,
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    metadata_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status VARCHAR(64) NOT NULL DEFAULT 'pending',
+    scope VARCHAR(64) NOT NULL DEFAULT 'execution',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_durable_execution_records_execution_id ON durable_execution_records(execution_id);
+CREATE INDEX IF NOT EXISTS ix_durable_execution_records_request_id ON durable_execution_records(request_id);
+CREATE INDEX IF NOT EXISTS ix_durable_execution_records_status ON durable_execution_records(status);
+
+CREATE TABLE IF NOT EXISTS evaluation_outcomes (
+    id UUID PRIMARY KEY,
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    evaluation_id VARCHAR(128) NOT NULL UNIQUE,
+    execution_id VARCHAR(128),
+    correlation_id VARCHAR(128),
+    role VARCHAR(128) NOT NULL,
+    input_request TEXT NOT NULL,
+    expected_result TEXT NOT NULL,
+    actual_result_json JSONB,
+    evaluation TEXT NOT NULL,
+    quality_score DOUBLE PRECISION NOT NULL DEFAULT 0,
+    identified_deficiencies_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    recovery_recommendation VARCHAR(128) NOT NULL DEFAULT 'none',
+    passed BOOLEAN NOT NULL DEFAULT TRUE,
+    status VARCHAR(64) NOT NULL DEFAULT 'passed',
+    scope VARCHAR(64) NOT NULL DEFAULT 'evaluation',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_evaluation_outcomes_evaluation_id ON evaluation_outcomes(evaluation_id);
+CREATE INDEX IF NOT EXISTS ix_evaluation_outcomes_execution_id ON evaluation_outcomes(execution_id);
+CREATE INDEX IF NOT EXISTS ix_evaluation_outcomes_status ON evaluation_outcomes(status);
+
+CREATE TABLE IF NOT EXISTS resource_leases (
+    id UUID PRIMARY KEY,
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    lease_id VARCHAR(128) NOT NULL UNIQUE,
+    resource VARCHAR(32) NOT NULL,
+    holder VARCHAR(128),
+    provider VARCHAR(128),
+    project_id VARCHAR(128),
+    agent_id VARCHAR(128),
+    acquired_at TIMESTAMPTZ NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    released_at TIMESTAMPTZ,
+    status VARCHAR(32) NOT NULL DEFAULT 'active',
+    scope VARCHAR(64) NOT NULL DEFAULT 'resource',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_resource_leases_lease_id ON resource_leases(lease_id);
+CREATE INDEX IF NOT EXISTS ix_resource_leases_status ON resource_leases(status);
+
+CREATE TABLE IF NOT EXISTS provider_rate_limits (
+    id UUID PRIMARY KEY,
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    provider VARCHAR(128) NOT NULL UNIQUE,
+    until TIMESTAMPTZ NOT NULL,
+    status VARCHAR(32) NOT NULL DEFAULT 'limited',
+    scope VARCHAR(64) NOT NULL DEFAULT 'resource',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_provider_rate_limits_status ON provider_rate_limits(status);
+
+CREATE TABLE IF NOT EXISTS repository_index_snapshots (
+    id UUID PRIMARY KEY,
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    project_id VARCHAR(128) NOT NULL UNIQUE,
+    schema_version INTEGER NOT NULL DEFAULT 2,
+    index_version INTEGER NOT NULL DEFAULT 1,
+    root_path TEXT NOT NULL,
+    source_commit VARCHAR(128),
+    fingerprint VARCHAR(128) NOT NULL DEFAULT '',
+    snapshot_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    indexed_at TIMESTAMPTZ NOT NULL,
+    status VARCHAR(32) NOT NULL DEFAULT 'indexed',
+    scope VARCHAR(64) NOT NULL DEFAULT 'knowledge',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_repository_index_snapshots_project_id ON repository_index_snapshots(project_id);
+CREATE INDEX IF NOT EXISTS ix_repository_index_snapshots_status ON repository_index_snapshots(status);
+
+CREATE TABLE IF NOT EXISTS repository_index_files (
+    id UUID PRIMARY KEY,
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    project_id VARCHAR(128) NOT NULL,
+    path VARCHAR(512) NOT NULL,
+    content_hash VARCHAR(128) NOT NULL DEFAULT '',
+    language VARCHAR(64) NOT NULL DEFAULT 'unknown',
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    symbols_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    imports_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    routes_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    tables_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    embedding_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    is_doc BOOLEAN NOT NULL DEFAULT FALSE,
+    is_architecture_doc BOOLEAN NOT NULL DEFAULT FALSE,
+    status VARCHAR(32) NOT NULL DEFAULT 'indexed',
+    scope VARCHAR(64) NOT NULL DEFAULT 'knowledge',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_repository_index_files_project_id ON repository_index_files(project_id);
+CREATE INDEX IF NOT EXISTS ix_repository_index_files_project_path ON repository_index_files(project_id, path);
+
+CREATE TABLE IF NOT EXISTS repository_index_symbols (
+    id UUID PRIMARY KEY,
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    project_id VARCHAR(128) NOT NULL,
+    file_path VARCHAR(512) NOT NULL,
+    symbol_name VARCHAR(256) NOT NULL,
+    symbol_kind VARCHAR(32) NOT NULL DEFAULT 'unknown',
+    status VARCHAR(32) NOT NULL DEFAULT 'indexed',
+    scope VARCHAR(64) NOT NULL DEFAULT 'knowledge',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_repository_index_symbols_project_name ON repository_index_symbols(project_id, symbol_name);
+
+CREATE TABLE IF NOT EXISTS repository_index_dependencies (
+    id UUID PRIMARY KEY,
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    project_id VARCHAR(128) NOT NULL,
+    source_path VARCHAR(512) NOT NULL,
+    target VARCHAR(512) NOT NULL,
+    dependency_type VARCHAR(32) NOT NULL DEFAULT 'import',
+    status VARCHAR(32) NOT NULL DEFAULT 'indexed',
+    scope VARCHAR(64) NOT NULL DEFAULT 'knowledge',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_repository_index_dependencies_project_source ON repository_index_dependencies(project_id, source_path);
+
+CREATE TABLE IF NOT EXISTS agent_messages (
+    id UUID PRIMARY KEY,
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    message_id VARCHAR(128) NOT NULL UNIQUE,
+    correlation_id VARCHAR(128),
+    sender VARCHAR(128) NOT NULL,
+    recipient VARCHAR(128) NOT NULL,
+    message_type VARCHAR(64) NOT NULL,
+    project_id VARCHAR(128),
+    task_id VARCHAR(128),
+    payload_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    retry_count INTEGER NOT NULL DEFAULT 0,
+    expires_at TIMESTAMPTZ,
+    acknowledged_at TIMESTAMPTZ,
+    processed_at TIMESTAMPTZ,
+    last_error TEXT,
+    status VARCHAR(32) NOT NULL DEFAULT 'pending',
+    scope VARCHAR(64) NOT NULL DEFAULT 'messaging',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_agent_messages_message_id ON agent_messages(message_id);
+CREATE INDEX IF NOT EXISTS ix_agent_messages_recipient_status ON agent_messages(recipient, status);
+CREATE INDEX IF NOT EXISTS ix_agent_messages_project_task ON agent_messages(project_id, task_id);
+
+CREATE TABLE IF NOT EXISTS agent_message_receipts (
+    id UUID PRIMARY KEY,
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    message_id VARCHAR(128) NOT NULL,
+    consumer_id VARCHAR(128) NOT NULL,
+    processed_at TIMESTAMPTZ NOT NULL,
+    status VARCHAR(32) NOT NULL DEFAULT 'processed',
+    scope VARCHAR(64) NOT NULL DEFAULT 'messaging',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_agent_message_receipts_message_consumer ON agent_message_receipts(message_id, consumer_id);
+
+CREATE TABLE IF NOT EXISTS background_jobs (
+    id UUID PRIMARY KEY,
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    job_id VARCHAR(128) NOT NULL UNIQUE,
+    job_type VARCHAR(128) NOT NULL,
+    payload_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    result_json JSONB,
+    error TEXT,
+    cancel_requested BOOLEAN NOT NULL DEFAULT FALSE,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_retries INTEGER NOT NULL DEFAULT 0,
+    claimed_by VARCHAR(128),
+    lease_expires_at TIMESTAMPTZ,
+    progress DOUBLE PRECISION NOT NULL DEFAULT 0,
+    progress_message TEXT,
+    last_heartbeat_at TIMESTAMPTZ,
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    status VARCHAR(32) NOT NULL DEFAULT 'queued',
+    scope VARCHAR(64) NOT NULL DEFAULT 'jobs',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_background_jobs_job_id ON background_jobs(job_id);
+CREATE INDEX IF NOT EXISTS ix_background_jobs_job_type ON background_jobs(job_type);
+CREATE INDEX IF NOT EXISTS ix_background_jobs_status ON background_jobs(status);
+
+CREATE TABLE IF NOT EXISTS background_workers (
+    id UUID PRIMARY KEY,
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    worker_id VARCHAR(128) NOT NULL UNIQUE,
+    queue VARCHAR(128) NOT NULL DEFAULT 'default',
+    current_job_id VARCHAR(128),
+    capabilities_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    metadata_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    registered_at TIMESTAMPTZ NOT NULL,
+    last_heartbeat_at TIMESTAMPTZ NOT NULL,
+    status VARCHAR(32) NOT NULL DEFAULT 'online',
+    scope VARCHAR(64) NOT NULL DEFAULT 'jobs',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_background_workers_worker_id ON background_workers(worker_id);
+CREATE INDEX IF NOT EXISTS ix_background_workers_queue_status ON background_workers(queue, status);

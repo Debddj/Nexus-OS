@@ -278,22 +278,97 @@ class WorktreeWorkspaceManager:
         _run_git(self.project_dir, "merge", "--abort", check=False)
         return False, (proc.stderr.strip() or proc.stdout.strip())
 
-    def remove_worktree(self, wt_path: Path, branch: str | None = None) -> None:
+    def remove_worktree(
+        self,
+        wt_path: Path,
+        branch: str | None = None,
+        *,
+        force: bool = False,
+    ) -> bool:
+        """Remove a worktree unless its registry status is retained by policy."""
+        if not force:
+            key = self._record_key(str(wt_path))
+            record = self._load_registry().get(key)
+            if record is not None and not record.cleaned:
+                if record.status == WorktreeStatus.FAILED and self.retention_policy.retain_failed:
+                    return False
+                if (
+                    record.status == WorktreeStatus.CONFLICT
+                    and self.retention_policy.retain_conflicts
+                ):
+                    return False
         _run_git(self.project_dir, "worktree", "remove", "--force", str(wt_path), check=False)
         if wt_path.exists():
             shutil.rmtree(wt_path, ignore_errors=True)
         if branch:
             _run_git(self.project_dir, "branch", "-D", branch, check=False)
         self._update_record(wt_path, cleaned=True)
+        return True
 
-    def cleanup_all_worktrees(self) -> None:
-        """Force-remove every worktree under the root (explicit bulk cleanup)."""
+    def cleanup_all_worktrees(self) -> list[str]:
+        """Remove non-retained worktrees; retained states are never deleted.
+
+        Merged/cleaned worktrees and states the active retention policy does
+        not protect are removed. Failed, conflicting, cancelled, active, and
+        unregistered directories are preserved for debugging or recovery.
+        Returns the task_ids that were removed (empty for unregistered dirs).
+        """
+        records = self._load_registry()
+        retained_paths: set[str] = set()
+        for key, rec in records.items():
+            if rec.cleaned:
+                continue
+            if self.retention_policy.retain(rec.status):
+                retained_paths.add(key)
+        removed_ids: list[str] = []
         if self.worktrees_root.exists():
             for child in list(self.worktrees_root.iterdir()):
-                if child.is_dir():
-                    _run_git(self.project_dir, "worktree", "remove", "--force", str(child), check=False)
-            shutil.rmtree(self.worktrees_root, ignore_errors=True)
+                if not child.is_dir() or child.name.startswith("."):
+                    continue
+                key = self._record_key(str(child))
+                if key in retained_paths:
+                    continue
+                rec = records.get(key)
+                if rec is None:
+                    # Unknown directory may belong to an in-flight task; keep it.
+                    continue
+                if rec.cleaned:
+                    # Stale leftover directory for an already-cleaned record.
+                    _run_git(
+                        self.project_dir,
+                        "worktree",
+                        "remove",
+                        "--force",
+                        str(child),
+                        check=False,
+                    )
+                    if child.exists():
+                        shutil.rmtree(child, ignore_errors=True)
+                    continue
+                _run_git(
+                    self.project_dir, "worktree", "remove", "--force", str(child), check=False
+                )
+                if child.exists():
+                    shutil.rmtree(child, ignore_errors=True)
+                updated = rec.model_copy(
+                    update={
+                        "cleaned": True,
+                        "updated_at": datetime.now(UTC),
+                    }
+                )
+                records[key] = updated
+                removed_ids.append(rec.task_id)
+        self._save_registry(records)
         _run_git(self.project_dir, "worktree", "prune", check=False)
+        if self.worktrees_root.exists():
+            remaining = [
+                p
+                for p in self.worktrees_root.iterdir()
+                if p.name != ".registry.json" and not p.name.startswith(".registry-")
+            ]
+            if not remaining:
+                shutil.rmtree(self.worktrees_root, ignore_errors=True)
+        return removed_ids
 
     def cleanup_completed_worktrees(self, *, run_id: str | None = None) -> list[str]:
         """Remove only successfully merged worktrees; retained states are untouched."""

@@ -26,6 +26,7 @@ from apps.worker.workflows.knowledge_store import (
     JsonProjectKnowledgeStore,
     ProjectKnowledgeSnapshot,
     ProjectKnowledgeStore,
+    SQLiteProjectKnowledgeStore,
 )
 from apps.worker.workflows.repo_indexer import (
     _CODE_EXTS,
@@ -39,6 +40,7 @@ __all__ = [
     "ProjectKnowledgeIndex",
     "ProjectKnowledgeSnapshot",
     "ProjectKnowledgeStore",
+    "SQLiteProjectKnowledgeStore",
 ]
 
 _ROUTE_RE = re.compile(r"@(?:router|app)\.(get|post|put|patch|delete)\(\s*['\"]([^'\"]+)['\"]", re.I)

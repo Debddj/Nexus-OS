@@ -14,15 +14,21 @@ from alembic.config import Config
 from config import settings
 from database import (
     Agent,
+    AgentMessageReceipt,
+    AgentMessageRecord,
     AgentRun,
     Approval,
     Artifact,
     AuditLog,
+    BackgroundJobRecord,
+    BackgroundWorkerRecord,
     Base,
     Budget,
     Conversation,
     DatabaseManager,
+    DurableExecution,
     DurableWorkflow,
+    EvaluationOutcome,
     Execution,
     FactoryRun,
     Message,
@@ -33,6 +39,12 @@ from database import (
     OrchestrationRun,
     PermissionPolicy,
     Project,
+    ProviderRateLimit,
+    RepositoryIndexDependency,
+    RepositoryIndexFile,
+    RepositoryIndexSnapshot,
+    RepositoryIndexSymbol,
+    ResourceLease,
     SavedWorkflow,
     Session,
     Task,
@@ -92,8 +104,29 @@ PHASE6_TABLES = {
     "workflow_schedules",
 }
 
+PHASE6_5_TABLES = {
+    "durable_execution_records",
+    "evaluation_outcomes",
+    "resource_leases",
+    "provider_rate_limits",
+    "repository_index_snapshots",
+    "repository_index_files",
+    "repository_index_symbols",
+    "repository_index_dependencies",
+    "agent_messages",
+    "agent_message_receipts",
+    "background_jobs",
+    "background_workers",
+}
+
 EXPECTED_TABLES = (
-    PHASE1_TABLES | PHASE2_TABLES | PHASE3_TABLES | PHASE4_TABLES | PHASE5_TABLES | PHASE6_TABLES
+    PHASE1_TABLES
+    | PHASE2_TABLES
+    | PHASE3_TABLES
+    | PHASE4_TABLES
+    | PHASE5_TABLES
+    | PHASE6_TABLES
+    | PHASE6_5_TABLES
 )
 
 ALL_MODELS = [
@@ -122,6 +155,18 @@ ALL_MODELS = [
     DurableWorkflow,
     SavedWorkflow,
     WorkflowSchedule,
+    DurableExecution,
+    EvaluationOutcome,
+    ResourceLease,
+    ProviderRateLimit,
+    RepositoryIndexSnapshot,
+    RepositoryIndexFile,
+    RepositoryIndexSymbol,
+    RepositoryIndexDependency,
+    AgentMessageRecord,
+    AgentMessageReceipt,
+    BackgroundJobRecord,
+    BackgroundWorkerRecord,
 ]
 
 
@@ -539,6 +584,112 @@ async def test_crud_all_13_models_with_utc_timestamps_and_uuids(tmp_path: Path) 
                 trigger_type="repeating",
                 status="active",
             )
+            now = datetime.now(UTC)
+            durable_execution = DurableExecution(
+                owner_id=user.id,
+                execution_id="exec_db_test_001",
+                request_id="req_db_exec_001",
+                operation="implement_feature",
+                status="completed",
+                scope="execution",
+                metadata_json={},
+            )
+            evaluation_outcome = EvaluationOutcome(
+                owner_id=user.id,
+                evaluation_id="eval_db_test_001",
+                execution_id="exec_db_test_001",
+                role="backend_engineer",
+                input_request="Build a sample app",
+                expected_result="Completed implementation",
+                evaluation="Output satisfies expected result.",
+                quality_score=1.0,
+                passed=True,
+                status="passed",
+                scope="evaluation",
+            )
+            resource_lease = ResourceLease(
+                owner_id=user.id,
+                lease_id="lease_db_test_001",
+                resource="model",
+                holder="worker-db",
+                provider="test-provider",
+                expires_at=now + timedelta(minutes=5),
+                status="active",
+                scope="resource",
+            )
+            provider_rate_limit = ProviderRateLimit(
+                owner_id=user.id,
+                provider="test-provider",
+                until=now + timedelta(minutes=5),
+                status="limited",
+                scope="resource",
+            )
+            index_snapshot = RepositoryIndexSnapshot(
+                owner_id=user.id,
+                project_id="PRJ-DB",
+                root_path="/tmp/project",
+                fingerprint="fp-db",
+                snapshot_json={},
+                status="indexed",
+                scope="knowledge",
+            )
+            index_file = RepositoryIndexFile(
+                owner_id=user.id,
+                project_id="PRJ-DB",
+                path="api/auth.py",
+                content_hash="hash-db",
+                language="python",
+                status="indexed",
+                scope="knowledge",
+            )
+            index_symbol = RepositoryIndexSymbol(
+                owner_id=user.id,
+                project_id="PRJ-DB",
+                file_path="api/auth.py",
+                symbol_name="login",
+                status="indexed",
+                scope="knowledge",
+            )
+            index_dependency = RepositoryIndexDependency(
+                owner_id=user.id,
+                project_id="PRJ-DB",
+                source_path="api/auth.py",
+                target="os",
+                status="indexed",
+                scope="knowledge",
+            )
+            agent_message = AgentMessageRecord(
+                owner_id=user.id,
+                message_id="MSG-DB-001",
+                sender="architect",
+                recipient="backend_engineer",
+                message_type="task_assignment",
+                payload_json={"objective": "build"},
+                status="pending",
+                scope="messaging",
+            )
+            message_receipt = AgentMessageReceipt(
+                owner_id=user.id,
+                message_id="MSG-DB-001",
+                consumer_id="backend_engineer",
+                status="processed",
+                scope="messaging",
+            )
+            background_job = BackgroundJobRecord(
+                owner_id=user.id,
+                job_id="job_db_test_001",
+                job_type="software_factory",
+                payload_json={},
+                status="queued",
+                scope="jobs",
+            )
+            background_worker = BackgroundWorkerRecord(
+                owner_id=user.id,
+                worker_id="worker_db_test_001",
+                queue="default",
+                status="online",
+                scope="jobs",
+            )
             s.add_all(
                 [
                     artifact,
@@ -556,6 +707,18 @@ async def test_crud_all_13_models_with_utc_timestamps_and_uuids(tmp_path: Path) 
                     durable_wf,
                     saved_wf,
                     wf_sched,
+                    durable_execution,
+                    evaluation_outcome,
+                    resource_lease,
+                    provider_rate_limit,
+                    index_snapshot,
+                    index_file,
+                    index_symbol,
+                    index_dependency,
+                    agent_message,
+                    message_receipt,
+                    background_job,
+                    background_worker,
                 ]
             )
 
@@ -600,6 +763,18 @@ def test_alembic_upgrade_and_downgrade_sqlite(tmp_path: Path, monkeypatch: pytes
     try:
         inspector = inspect(sync_engine)
         assert EXPECTED_TABLES.issubset(set(inspector.get_table_names()))
+    finally:
+        sync_engine.dispose()
+
+    command.downgrade(alembic_cfg, "0006_phase6_durable_workflows")
+
+    sync_engine = create_engine(sync_url)
+    try:
+        inspector = inspect(sync_engine)
+        tables_after_p6_5_downgrade = set(inspector.get_table_names()) - {"alembic_version"}
+        assert tables_after_p6_5_downgrade == (
+            PHASE1_TABLES | PHASE2_TABLES | PHASE3_TABLES | PHASE4_TABLES | PHASE5_TABLES | PHASE6_TABLES
+        )
     finally:
         sync_engine.dispose()
 

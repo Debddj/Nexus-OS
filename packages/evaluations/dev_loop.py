@@ -81,6 +81,14 @@ def evaluate_execution(
                 deficiencies.append("Patch introduced regressions in previously passing tests.")
                 score = min(score, 0.25)
                 recommendation = "revert_and_apply_minimal_patch"
+        elif "factory" in role_l:
+            factory_status = actual_result.get("status")
+            if factory_status is not None and factory_status != "completed":
+                deficiencies.append(
+                    f"Software factory run ended with status '{factory_status}'."
+                )
+                score = 0.25
+                recommendation = "inspect_failed_tasks_and_recover"
 
     passed = score >= 0.7 and not deficiencies
     evaluation_msg = (
