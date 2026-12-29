@@ -97,10 +97,10 @@ This document formally specifies the capabilities Nexus OS must support across a
 ### 5.1 Personal, Episodic, Semantic & Procedural Memory
 - **What it does:** Persists user preferences (personal), timestamped interaction events (episodic), facts/embeddings (semantic), and reusable workflows/skills (procedural).
 - **Implemented by:** `packages/memory` + `apps/api/routers/memory.py`
-- **Depends on:** PostgreSQL (metadata), Qdrant (vector embeddings), Redis (short-term working memory)
+- **Depends on:** PostgreSQL + pgvector (metadata and vector embeddings), Redis (short-term working memory)
 - **Receives:** Conversation turns, explicit memory writes, semantic search queries.
 - **Produces:** Ranked `MemoryRecord` items with relevance scores and provenance metadata.
-- **Failure behavior:** Degrades gracefully to PostgreSQL text/recency lookup if Qdrant is unavailable; queues embedding backfill.
+- **Failure behavior:** Degrades gracefully to keyword/recency ranking when vector search is unavailable; deterministically backfills embeddings.
 - **Permissions required:** `memory:read`, `memory:write`, `memory:delete`.
 
 ### 5.2 Project Memory & Knowledge Graph

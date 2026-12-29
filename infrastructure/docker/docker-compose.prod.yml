@@ -15,7 +15,7 @@
 services:
   # ── PostgreSQL (Internal Only) ─────────────────────────────
   postgres:
-    image: postgres:16.8-alpine
+    image: pgvector/pgvector:pg16
     container_name: nexus-postgres-prod
     restart: always
     environment:

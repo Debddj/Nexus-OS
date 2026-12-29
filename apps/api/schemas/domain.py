@@ -1,5 +1,6 @@
 """Pydantic v2 schemas for models and dashboards and memory and settings."""
 
+from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -48,15 +49,81 @@ class UsageMetricsResponse(BaseModel):
 
 
 class MemorySearchRequest(BaseModel):
-    query: str
+    query: str = ""
     type: str | None = None
     limit: int = Field(default=10, ge=1, le=100)
+    offset: int = Field(default=0, ge=0)
+    project_id: str | None = None
+    scope: str | None = None
+    tags: list[str] = Field(default_factory=list)
+    statuses: list[str] | None = None
+    min_score: float | None = Field(default=None, ge=0.0, le=1.0)
+    include_pending: bool = False
+    record_access: bool | None = None
 
 
 class MemoryCreateRequest(BaseModel):
     content: str = Field(min_length=1)
     type: str = "semantic"
     tags: list[str] = Field(default_factory=list)
+    project_id: str | None = None
+    scope: str | None = None
+    source_type: str = "user"
+    source_id: str | None = None
+    importance: float | None = Field(default=None, ge=0.0, le=1.0)
+    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    summary: str = ""
+    structured_data: dict[str, Any] = Field(default_factory=dict)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    expiration_at: datetime | None = None
+    title: str = ""
+    excerpt: str = ""
+
+
+class MemoryUpdateRequest(BaseModel):
+    content: str | None = None
+    type: str | None = None
+    memory_type: str | None = None
+    tags: list[str] | None = None
+    project_id: str | None = None
+    scope: str | None = None
+    source_type: str | None = None
+    source_id: str | None = None
+    importance: float | None = Field(default=None, ge=0.0, le=1.0)
+    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    summary: str | None = None
+    structured_data: dict[str, Any] | None = None
+    metadata: dict[str, Any] | None = None
+    status: str | None = None
+    approval_status: str | None = None
+    expiration_at: datetime | None = None
+
+
+class MemorySettingsUpdateRequest(BaseModel):
+    auto_capture_enabled: bool | None = None
+    approval_required: bool | None = None
+    approval_importance_threshold: float | None = Field(default=None, ge=0.0, le=1.0)
+    auto_capture_types: list[str] | None = None
+    min_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    max_memories_per_extraction: int | None = Field(default=None, ge=1, le=50)
+    retention_days: int | None = Field(default=None, ge=1)
+    consolidation_enabled: bool | None = None
+    duplicate_threshold: float | None = Field(default=None, ge=0.5, le=1.0)
+    contradiction_threshold: float | None = Field(default=None, ge=0.2, le=1.0)
+    contradiction_importance_threshold: float | None = Field(default=None, ge=0.0, le=1.0)
+
+
+class MemoryConsolidationRequest(BaseModel):
+    apply: bool = True
+
+
+class MemoryContradictionResolveRequest(BaseModel):
+    resolution: str = Field(min_length=1)
+    chosen_memory_id: str | None = None
+
+
+class MemoryProjectSyncRequest(BaseModel):
+    knowledge: dict[str, Any] | None = None
 
 
 class SettingsResponse(BaseModel):

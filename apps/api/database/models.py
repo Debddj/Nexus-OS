@@ -1331,6 +1331,196 @@ class BackgroundWorkerRecord(UUIDTimestampMixin, Base):
     scope: Mapped[str] = mapped_column(String(64), nullable=False, default="jobs")
 
 
+class Memory(UUIDTimestampMixin, Base):
+    """Persisted personalised memory entry (Phase 7)."""
+
+    __tablename__ = "memories"
+    __table_args__ = (
+        Index("ix_memories_owner_status", "owner_id", "status"),
+        Index("ix_memories_owner_type", "owner_id", "memory_type"),
+        Index("ix_memories_project_status", "project_id", "status"),
+    )
+
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    memory_type: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="semantic", index=True
+    )
+    source_type: Mapped[str] = mapped_column(String(32), nullable=False, default="user")
+    source_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    project_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    tags_json: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
+    structured_data: Mapped[dict[str, Any]] = mapped_column(
+        JSONType, nullable=False, default=dict
+    )
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONType, nullable=False, default=dict
+    )
+    importance: Mapped[float] = mapped_column(Float, nullable=False, default=0.5)
+    confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0.8)
+    approval_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="approved"
+    )
+    access_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_accessed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    expiration_at: Mapped[datetime | None] = mapped_column(
+        UTCDateTime(), nullable=True, index=True
+    )
+    search_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="active", index=True
+    )
+    scope: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="personal", index=True
+    )
+
+
+class MemoryEmbedding(UUIDTimestampMixin, Base):
+    """Searchable embedding representation for a memory (Phase 7)."""
+
+    __tablename__ = "memory_embeddings"
+    __table_args__ = (
+        UniqueConstraint("memory_id", "model", name="uq_memory_embeddings_memory_model"),
+        Index("ix_memory_embeddings_memory_model", "memory_id", "model"),
+    )
+
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    memory_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("memories.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    model: Mapped[str] = mapped_column(String(128), nullable=False, default="nexus-hash-v1")
+    dimensions: Mapped[int] = mapped_column(Integer, nullable=False, default=256)
+    embedding_json: Mapped[list[float]] = mapped_column(JSONType, nullable=False, default=list)
+    status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="active", index=True
+    )
+    scope: Mapped[str] = mapped_column(String(64), nullable=False, default="memory")
+
+
+class MemorySource(UUIDTimestampMixin, Base):
+    """Original source/provenance attached to a memory (Phase 7)."""
+
+    __tablename__ = "memory_sources"
+    __table_args__ = (
+        Index("ix_memory_sources_memory_created", "memory_id", "created_at"),
+    )
+
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    memory_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("memories.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    source_type: Mapped[str] = mapped_column(String(32), nullable=False, default="user")
+    source_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    title: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    excerpt: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    occurred_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONType, nullable=False, default=dict
+    )
+    status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="active", index=True
+    )
+    scope: Mapped[str] = mapped_column(String(64), nullable=False, default="memory")
+
+
+class MemoryRelationship(UUIDTimestampMixin, Base):
+    """Typed relationship between two memories (Phase 7)."""
+
+    __tablename__ = "memory_relationships"
+    __table_args__ = (
+        Index("ix_memory_relationships_source_type", "source_memory_id", "relationship_type"),
+        Index("ix_memory_relationships_target_type", "target_memory_id", "relationship_type"),
+    )
+
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    source_memory_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("memories.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    target_memory_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("memories.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    relationship_type: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="related_to", index=True
+    )
+    confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0.8)
+    rationale: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONType, nullable=False, default=dict
+    )
+    status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="active", index=True
+    )
+    scope: Mapped[str] = mapped_column(String(64), nullable=False, default="memory")
+
+
+class MemoryAccessLog(UUIDTimestampMixin, Base):
+    """Audit log of memory retrievals and maintenance access (Phase 7)."""
+
+    __tablename__ = "memory_access_logs"
+    __table_args__ = (
+        Index("ix_memory_access_logs_memory_accessed", "memory_id", "accessed_at"),
+    )
+
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    memory_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("memories.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    access_type: Mapped[str] = mapped_column(String(32), nullable=False, default="retrieve")
+    query: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    context_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONType, nullable=False, default=dict
+    )
+    accessed_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), nullable=False, default=utc_now
+    )
+    status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="logged", index=True
+    )
+    scope: Mapped[str] = mapped_column(String(64), nullable=False, default="memory")
+
+
 __all__ = [
     "Agent",
     "AgentMessageReceipt",
@@ -1350,6 +1540,11 @@ __all__ = [
     "Execution",
     "FactoryRun",
     "JSONType",
+    "Memory",
+    "MemoryAccessLog",
+    "MemoryEmbedding",
+    "MemoryRelationship",
+    "MemorySource",
     "Message",
     "ModelBenchmark",
     "ModelRecord",

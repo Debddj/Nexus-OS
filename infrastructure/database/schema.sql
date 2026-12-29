@@ -4,6 +4,7 @@
 -- ============================================================================
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE EXTENSION IF NOT EXISTS vector;
 
 -- ── 1. Users & Sessions ────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS users (
@@ -889,3 +890,125 @@ CREATE TABLE IF NOT EXISTS background_workers (
 );
 CREATE INDEX IF NOT EXISTS ix_background_workers_worker_id ON background_workers(worker_id);
 CREATE INDEX IF NOT EXISTS ix_background_workers_queue_status ON background_workers(queue, status);
+
+-- ============================================================================
+-- Phase 7: Personalised Memory and Knowledge Management
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS memories (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    content TEXT NOT NULL,
+    summary TEXT NOT NULL DEFAULT '',
+    memory_type VARCHAR(32) NOT NULL DEFAULT 'semantic',
+    source_type VARCHAR(32) NOT NULL DEFAULT 'user',
+    source_id VARCHAR(128),
+    project_id VARCHAR(128),
+    tags_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    structured_data JSONB NOT NULL DEFAULT '{}'::jsonb,
+    metadata_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    importance DOUBLE PRECISION NOT NULL DEFAULT 0.5,
+    confidence DOUBLE PRECISION NOT NULL DEFAULT 0.8,
+    approval_status VARCHAR(32) NOT NULL DEFAULT 'approved',
+    access_count INTEGER NOT NULL DEFAULT 0,
+    last_accessed_at TIMESTAMPTZ,
+    expiration_at TIMESTAMPTZ,
+    search_text TEXT NOT NULL DEFAULT '',
+    status VARCHAR(32) NOT NULL DEFAULT 'active',
+    scope VARCHAR(64) NOT NULL DEFAULT 'personal',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_memories_owner_id ON memories(owner_id);
+CREATE INDEX IF NOT EXISTS ix_memories_memory_type ON memories(memory_type);
+CREATE INDEX IF NOT EXISTS ix_memories_source_id ON memories(source_id);
+CREATE INDEX IF NOT EXISTS ix_memories_project_id ON memories(project_id);
+CREATE INDEX IF NOT EXISTS ix_memories_expiration_at ON memories(expiration_at);
+CREATE INDEX IF NOT EXISTS ix_memories_status ON memories(status);
+CREATE INDEX IF NOT EXISTS ix_memories_scope ON memories(scope);
+CREATE INDEX IF NOT EXISTS ix_memories_owner_status ON memories(owner_id, status);
+CREATE INDEX IF NOT EXISTS ix_memories_owner_type ON memories(owner_id, memory_type);
+CREATE INDEX IF NOT EXISTS ix_memories_project_status ON memories(project_id, status);
+CREATE INDEX IF NOT EXISTS ix_memories_search_text_fts ON memories USING GIN (to_tsvector('simple', search_text));
+
+CREATE TABLE IF NOT EXISTS memory_embeddings (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    memory_id UUID NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+    model VARCHAR(128) NOT NULL DEFAULT 'nexus-hash-v1',
+    dimensions INTEGER NOT NULL DEFAULT 256,
+    embedding_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    embedding_vector vector(256),
+    status VARCHAR(32) NOT NULL DEFAULT 'active',
+    scope VARCHAR(64) NOT NULL DEFAULT 'memory',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_memory_embeddings_memory_model UNIQUE (memory_id, model)
+);
+CREATE INDEX IF NOT EXISTS ix_memory_embeddings_owner_id ON memory_embeddings(owner_id);
+CREATE INDEX IF NOT EXISTS ix_memory_embeddings_memory_id ON memory_embeddings(memory_id);
+CREATE INDEX IF NOT EXISTS ix_memory_embeddings_status ON memory_embeddings(status);
+CREATE INDEX IF NOT EXISTS ix_memory_embeddings_memory_model ON memory_embeddings(memory_id, model);
+CREATE INDEX IF NOT EXISTS ix_memory_embeddings_vector ON memory_embeddings USING hnsw (embedding_vector vector_cosine_ops);
+
+CREATE TABLE IF NOT EXISTS memory_sources (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    memory_id UUID NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+    source_type VARCHAR(32) NOT NULL DEFAULT 'user',
+    source_id VARCHAR(255),
+    title VARCHAR(255) NOT NULL DEFAULT '',
+    excerpt TEXT NOT NULL DEFAULT '',
+    occurred_at TIMESTAMPTZ,
+    metadata_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status VARCHAR(32) NOT NULL DEFAULT 'active',
+    scope VARCHAR(64) NOT NULL DEFAULT 'memory',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_memory_sources_owner_id ON memory_sources(owner_id);
+CREATE INDEX IF NOT EXISTS ix_memory_sources_memory_id ON memory_sources(memory_id);
+CREATE INDEX IF NOT EXISTS ix_memory_sources_source_id ON memory_sources(source_id);
+CREATE INDEX IF NOT EXISTS ix_memory_sources_status ON memory_sources(status);
+CREATE INDEX IF NOT EXISTS ix_memory_sources_memory_created ON memory_sources(memory_id, created_at);
+
+CREATE TABLE IF NOT EXISTS memory_relationships (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    source_memory_id UUID NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+    target_memory_id UUID NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+    relationship_type VARCHAR(32) NOT NULL DEFAULT 'related_to',
+    confidence DOUBLE PRECISION NOT NULL DEFAULT 0.8,
+    rationale TEXT NOT NULL DEFAULT '',
+    metadata_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status VARCHAR(32) NOT NULL DEFAULT 'active',
+    scope VARCHAR(64) NOT NULL DEFAULT 'memory',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_memory_relationships_owner_id ON memory_relationships(owner_id);
+CREATE INDEX IF NOT EXISTS ix_memory_relationships_source_memory_id ON memory_relationships(source_memory_id);
+CREATE INDEX IF NOT EXISTS ix_memory_relationships_target_memory_id ON memory_relationships(target_memory_id);
+CREATE INDEX IF NOT EXISTS ix_memory_relationships_relationship_type ON memory_relationships(relationship_type);
+CREATE INDEX IF NOT EXISTS ix_memory_relationships_status ON memory_relationships(status);
+CREATE INDEX IF NOT EXISTS ix_memory_relationships_source_type ON memory_relationships(source_memory_id, relationship_type);
+CREATE INDEX IF NOT EXISTS ix_memory_relationships_target_type ON memory_relationships(target_memory_id, relationship_type);
+
+CREATE TABLE IF NOT EXISTS memory_access_logs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    memory_id UUID NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+    access_type VARCHAR(32) NOT NULL DEFAULT 'retrieve',
+    query TEXT NOT NULL DEFAULT '',
+    score DOUBLE PRECISION,
+    context_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    accessed_at TIMESTAMPTZ NOT NULL,
+    status VARCHAR(32) NOT NULL DEFAULT 'logged',
+    scope VARCHAR(64) NOT NULL DEFAULT 'memory',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ix_memory_access_logs_owner_id ON memory_access_logs(owner_id);
+CREATE INDEX IF NOT EXISTS ix_memory_access_logs_memory_id ON memory_access_logs(memory_id);
+CREATE INDEX IF NOT EXISTS ix_memory_access_logs_status ON memory_access_logs(status);
+CREATE INDEX IF NOT EXISTS ix_memory_access_logs_memory_accessed ON memory_access_logs(memory_id, accessed_at);

@@ -11,6 +11,7 @@ class ChatRequest(BaseModel):
     model_id: str = "claude-sonnet-4"
     conversation_id: str | None = None
     agent_id: str | None = None
+    project_id: str | None = None
     title: str | None = None
 
     @field_validator("message")

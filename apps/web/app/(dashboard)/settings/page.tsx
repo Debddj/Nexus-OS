@@ -21,6 +21,7 @@ import { api, isApiError } from '@/services/api'
 import { useAuth } from '@/hooks'
 import { useModelStore } from '@/stores'
 import { ErrorBanner, LoadingState } from '@/components/ui/async-state'
+import { MemorySettingsPanel } from '@/components/memory/memory-settings-panel'
 import type { SystemSettings } from '@/types'
 
 const settingsSections = [
@@ -289,7 +290,22 @@ export default function SettingsPage() {
               </div>
             )}
 
-            {!['general', 'profile', 'security'].includes(activeSection) && (
+            {activeSection === 'memory' && (
+              <div className="space-y-6">
+                <div>
+                  <h3 className="text-heading" style={{ color: 'var(--text-primary)' }}>
+                    Personalised Memory
+                  </h3>
+                  <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+                    Control how Nexus captures, evaluates, and consolidates memories across
+                    conversations, projects, and verified workflows.
+                  </p>
+                </div>
+                <MemorySettingsPanel />
+              </div>
+            )}
+
+            {!['general', 'profile', 'security', 'memory'].includes(activeSection) && (
               <div className="space-y-4">
                 <h3 className="text-heading" style={{ color: 'var(--text-primary)' }}>
                   {settingsSections.find((s) => s.id === activeSection)?.label}

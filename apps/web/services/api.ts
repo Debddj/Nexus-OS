@@ -22,6 +22,12 @@ import type {
   LoginCredentials,
   MCPServer,
   Memory,
+  MemoryAccessLog,
+  MemoryConsolidationReport,
+  MemoryContradiction,
+  MemoryRelationship,
+  MemorySettings,
+  MemorySource,
   MemoryType,
   Message,
   ModelConfig,
@@ -714,26 +720,243 @@ export function normalizeBenchmark(raw: unknown): BenchmarkResult {
   }
 }
 
+export function normalizeMemorySource(raw: unknown): MemorySource {
+  const r = asRecord(raw)
+  return {
+    id: str(r.id),
+    memoryId: str(r.memoryId ?? r.memory_id),
+    sourceType: str(r.sourceType ?? r.source_type, 'user'),
+    sourceId:
+      typeof (r.sourceId ?? r.source_id) === 'string'
+        ? str(r.sourceId ?? r.source_id)
+        : undefined,
+    title: typeof r.title === 'string' ? r.title : undefined,
+    excerpt: typeof r.excerpt === 'string' ? r.excerpt : undefined,
+    occurredAt:
+      typeof (r.occurredAt ?? r.occurred_at) === 'string'
+        ? str(r.occurredAt ?? r.occurred_at)
+        : undefined,
+    metadata: asRecord(r.metadata),
+    createdAt:
+      typeof (r.createdAt ?? r.created_at) === 'string'
+        ? str(r.createdAt ?? r.created_at)
+        : undefined,
+  }
+}
+
+export function normalizeMemoryRelationship(raw: unknown): MemoryRelationship {
+  const r = asRecord(raw)
+  return {
+    id: str(r.id),
+    sourceMemoryId: str(r.sourceMemoryId ?? r.source_memory_id),
+    targetMemoryId: str(r.targetMemoryId ?? r.target_memory_id),
+    relationshipType: str(r.relationshipType ?? r.relationship_type, 'related_to'),
+    confidence: num(r.confidence, 0.5),
+    rationale: typeof r.rationale === 'string' ? r.rationale : undefined,
+    status: str(r.status, 'active'),
+    metadata: asRecord(r.metadata),
+  }
+}
+
+export function normalizeMemoryAccessLog(raw: unknown): MemoryAccessLog {
+  const r = asRecord(raw)
+  return {
+    id: str(r.id),
+    memoryId: str(r.memoryId ?? r.memory_id),
+    accessType: str(r.accessType ?? r.access_type, 'retrieve'),
+    query: typeof r.query === 'string' ? r.query : undefined,
+    score: typeof r.score === 'number' ? r.score : undefined,
+    accessedAt:
+      typeof (r.accessedAt ?? r.accessed_at) === 'string'
+        ? str(r.accessedAt ?? r.accessed_at)
+        : undefined,
+  }
+}
+
 export function normalizeMemory(raw: unknown): Memory {
   const r = asRecord(raw)
+  const rawSources = r.sources
+  const rawRelationships = r.relationships
+  const rawLogs = r.accessLogs ?? r.access_logs
   return {
     id: str(r.id),
     workspaceId: typeof (r.workspaceId ?? r.workspace_id) === 'string' ? str(r.workspaceId ?? r.workspace_id) : undefined,
     type: (str(r.type ?? r.memory_type, 'semantic') as MemoryType),
     content: str(r.content),
     summary: typeof r.summary === 'string' ? r.summary : undefined,
-    sourceType: (str(r.sourceType ?? r.source_type, 'user') as Memory['sourceType']),
+    title: typeof r.title === 'string' ? r.title : undefined,
+    excerpt: typeof r.excerpt === 'string' ? r.excerpt : undefined,
+    sourceType: str(r.sourceType ?? r.source_type, 'user'),
     sourceId: typeof (r.sourceId ?? r.source_id) === 'string' ? str(r.sourceId ?? r.source_id) : undefined,
+    projectId:
+      typeof (r.projectId ?? r.project_id) === 'string'
+        ? str(r.projectId ?? r.project_id)
+        : undefined,
+    scope: str(r.scope, 'personal'),
+    status: str(r.status, 'active'),
+    approvalStatus: str(r.approvalStatus ?? r.approval_status, 'approved'),
     importance: num(r.importance, 0.5),
+    confidence: num(r.confidence, 0.8),
     accessCount: num(r.accessCount ?? r.access_count, 0),
     lastAccessedAt: typeof (r.lastAccessedAt ?? r.last_accessed_at) === 'string'
       ? str(r.lastAccessedAt ?? r.last_accessed_at)
       : undefined,
+    expirationAt:
+      typeof (r.expirationAt ?? r.expiration_at) === 'string'
+        ? str(r.expirationAt ?? r.expiration_at)
+        : undefined,
     tags: Array.isArray(r.tags) ? (r.tags as string[]) : [],
     metadata: asRecord(r.metadata),
+    structuredData: asRecord(r.structuredData ?? r.structured_data),
+    sourcesCount: num(r.sourcesCount ?? r.sources_count, 0),
+    score: typeof r.score === 'number' ? r.score : undefined,
+    semanticScore:
+      typeof (r.semanticScore ?? r.semantic_score) === 'number'
+        ? num(r.semanticScore ?? r.semantic_score)
+        : undefined,
+    keywordScore:
+      typeof (r.keywordScore ?? r.keyword_score) === 'number'
+        ? num(r.keywordScore ?? r.keyword_score)
+        : undefined,
+    matchedTerms: Array.isArray(r.matchedTerms ?? r.matched_terms)
+      ? ((r.matchedTerms ?? r.matched_terms) as string[])
+      : undefined,
+    reason: typeof r.reason === 'string' ? r.reason : undefined,
+    sources: Array.isArray(rawSources) ? rawSources.map(normalizeMemorySource) : undefined,
+    relationships: Array.isArray(rawRelationships)
+      ? rawRelationships.map(normalizeMemoryRelationship)
+      : undefined,
+    accessLogs: Array.isArray(rawLogs) ? rawLogs.map(normalizeMemoryAccessLog) : undefined,
     createdAt: str(r.createdAt ?? r.created_at, new Date().toISOString()),
     updatedAt: str(r.updatedAt ?? r.updated_at ?? r.createdAt ?? r.created_at, new Date().toISOString()),
   }
+}
+
+export function normalizeMemorySettings(raw: unknown): MemorySettings {
+  const r = asRecord(raw)
+  const types = r.autoCaptureTypes ?? r.auto_capture_types
+  return {
+    autoCaptureEnabled: bool(r.autoCaptureEnabled ?? r.auto_capture_enabled, true),
+    approvalRequired: bool(r.approvalRequired ?? r.approval_required, true),
+    approvalImportanceThreshold: num(
+      r.approvalImportanceThreshold ?? r.approval_importance_threshold,
+      0.6
+    ),
+    autoCaptureTypes: Array.isArray(types) ? (types as string[]) : [],
+    minConfidence: num(r.minConfidence ?? r.min_confidence, 0.6),
+    maxMemoriesPerExtraction: num(
+      r.maxMemoriesPerExtraction ?? r.max_memories_per_extraction,
+      5
+    ),
+    retentionDays:
+      typeof (r.retentionDays ?? r.retention_days) === 'number'
+        ? num(r.retentionDays ?? r.retention_days)
+        : null,
+    consolidationEnabled: bool(r.consolidationEnabled ?? r.consolidation_enabled, true),
+    duplicateThreshold: num(r.duplicateThreshold ?? r.duplicate_threshold, 0.92),
+    contradictionThreshold: num(r.contradictionThreshold ?? r.contradiction_threshold, 0.55),
+    contradictionImportanceThreshold: num(
+      r.contradictionImportanceThreshold ?? r.contradiction_importance_threshold,
+      0.5
+    ),
+  }
+}
+
+export function normalizeMemoryContradiction(raw: unknown): MemoryContradiction {
+  const r = asRecord(raw)
+  return {
+    relationshipId: str(r.relationshipId ?? r.relationship_id),
+    sourceMemoryId: str(r.sourceMemoryId ?? r.source_memory_id),
+    targetMemoryId: str(r.targetMemoryId ?? r.target_memory_id),
+    sourceContent: str(r.sourceContent ?? r.source_content),
+    targetContent: str(r.targetContent ?? r.target_content),
+    sourceType: str(r.sourceType ?? r.source_type, 'semantic'),
+    targetType: str(r.targetType ?? r.target_type, 'semantic'),
+    score: num(r.score, 0),
+    rationale: typeof r.rationale === 'string' ? r.rationale : undefined,
+    requiresUserResolution: bool(r.requiresUserResolution ?? r.requires_user_resolution, false),
+    status: str(r.status, 'active'),
+  }
+}
+
+export function normalizeMemoryConsolidationReport(
+  raw: unknown
+): MemoryConsolidationReport {
+  const r = asRecord(raw)
+  const rawDuplicates = r.duplicatesFound ?? r.duplicates_found
+  const rawMerged = r.mergedIds ?? r.merged_ids
+  const rawContradictions = r.contradictions
+  const rawRelationships = r.relationshipsCreated ?? r.relationships_created
+  const rawOutdated = r.outdatedIds ?? r.outdated_ids
+  return {
+    applied: bool(r.applied, true),
+    duplicatesFound: Array.isArray(rawDuplicates)
+      ? (rawDuplicates as Array<Record<string, unknown>>)
+      : [],
+    mergedIds: Array.isArray(rawMerged) ? (rawMerged as string[]) : [],
+    contradictions: Array.isArray(rawContradictions)
+      ? rawContradictions.map(normalizeMemoryContradiction)
+      : [],
+    relationshipsCreated: Array.isArray(rawRelationships)
+      ? (rawRelationships as Array<Record<string, unknown>>)
+      : [],
+    outdatedIds: Array.isArray(rawOutdated) ? (rawOutdated as string[]) : [],
+  }
+}
+
+export interface MemoryListFilters {
+  type?: MemoryType
+  projectId?: string
+  scope?: string
+  statuses?: string[]
+  tags?: string[]
+  limit?: number
+  offset?: number
+}
+
+export interface MemorySearchOptions {
+  type?: MemoryType | string
+  projectId?: string
+  scope?: string
+  tags?: string[]
+  statuses?: string[]
+  limit?: number
+  offset?: number
+  minScore?: number
+  includePending?: boolean
+  recordAccess?: boolean
+}
+
+export interface MemoryUpdatePayload {
+  content?: string
+  type?: MemoryType
+  tags?: string[]
+  projectId?: string | null
+  scope?: string
+  sourceType?: string
+  sourceId?: string | null
+  importance?: number
+  confidence?: number
+  summary?: string
+  structuredData?: Record<string, unknown>
+  metadata?: Record<string, unknown>
+  status?: string
+  approvalStatus?: string
+  expirationAt?: string | null
+}
+
+export interface MemorySettingsUpdatePayload {
+  autoCaptureEnabled?: boolean
+  approvalRequired?: boolean
+  approvalImportanceThreshold?: number
+  autoCaptureTypes?: string[]
+  minConfidence?: number
+  maxMemoriesPerExtraction?: number
+  retentionDays?: number | null
+  consolidationEnabled?: boolean
+  duplicateThreshold?: number
+  contradictionThreshold?: number
+  contradictionImportanceThreshold?: number
 }
 
 export function normalizeTerminalSession(raw: unknown): TerminalSession {
@@ -1353,33 +1576,272 @@ export const api = {
   },
 
   memory: {
-    list: async (type?: MemoryType): Promise<Memory[]> => {
+    list: async (
+      filtersOrType?: MemoryListFilters | MemoryType
+    ): Promise<Memory[]> => {
+      const filters: MemoryListFilters =
+        typeof filtersOrType === 'string'
+          ? { type: filtersOrType }
+          : filtersOrType ?? {}
+      const params = new URLSearchParams()
+      if (filters.type) params.set('type', filters.type)
+      if (filters.projectId) params.set('project_id', filters.projectId)
+      if (filters.scope) params.set('scope', filters.scope)
+      for (const status of filters.statuses ?? []) params.append('status', status)
+      for (const tag of filters.tags ?? []) params.append('tags', tag)
+      if (filters.limit != null) params.set('limit', String(filters.limit))
+      if (filters.offset != null) params.set('offset', String(filters.offset))
+      const qs = params.toString()
+      const data = await fetchApi<unknown>(`/memory${qs ? `?${qs}` : ''}`)
+      return asArray(data, normalizeMemory)
+    },
+    search: async (
+      query: string,
+      typeOrOptions?: MemoryType | string | MemorySearchOptions
+    ): Promise<Memory[]> => {
+      const options: MemorySearchOptions =
+        typeof typeOrOptions === 'string'
+          ? { type: typeOrOptions }
+          : typeOrOptions ?? {}
       const data = await fetchApi<unknown>('/memory/search', {
         method: 'POST',
-        body: JSON.stringify({ query: '', type: type ?? null, limit: 50 }),
+        body: JSON.stringify({
+          query,
+          type: options.type ?? null,
+          project_id: options.projectId ?? null,
+          scope: options.scope ?? null,
+          tags: options.tags ?? [],
+          statuses: options.statuses && options.statuses.length > 0
+            ? options.statuses
+            : null,
+          limit: options.limit ?? 50,
+          offset: options.offset ?? 0,
+          min_score: options.minScore ?? null,
+          include_pending: options.includePending ?? false,
+          record_access: options.recordAccess,
+        }),
       })
       return asArray(data, normalizeMemory)
     },
-    search: async (query: string, type?: string): Promise<Memory[]> => {
-      const data = await fetchApi<unknown>('/memory/search', {
-        method: 'POST',
-        body: JSON.stringify({ query, type: type ?? null, limit: 50 }),
-      })
-      return asArray(data, normalizeMemory)
+    get: async (memoryId: string): Promise<Memory> => {
+      const data = await fetchApi<unknown>(`/memory/${memoryId}`)
+      return normalizeMemory(data)
     },
     create: async (
       content: string,
       type: MemoryType = 'semantic',
-      tags: string[] = []
+      tags: string[] = [],
+      options?: {
+        projectId?: string
+        scope?: string
+        importance?: number
+        confidence?: number
+        summary?: string
+        sourceType?: string
+        structuredData?: Record<string, unknown>
+        metadata?: Record<string, unknown>
+        expirationAt?: string | null
+      }
     ): Promise<Memory> => {
       const data = await fetchApi<unknown>('/memory', {
         method: 'POST',
-        body: JSON.stringify({ content, type, tags }),
+        body: JSON.stringify({
+          content,
+          type,
+          tags,
+          project_id: options?.projectId || null,
+          scope: options?.scope || null,
+          importance: options?.importance,
+          confidence: options?.confidence,
+          summary: options?.summary ?? '',
+          source_type: options?.sourceType ?? 'user',
+          structured_data: options?.structuredData ?? {},
+          metadata: options?.metadata ?? {},
+          expiration_at: options?.expirationAt ?? null,
+        }),
+      })
+      return normalizeMemory(data)
+    },
+    update: async (
+      memoryId: string,
+      payload: MemoryUpdatePayload
+    ): Promise<Memory> => {
+      const body: Record<string, unknown> = {}
+      if (payload.content !== undefined) body.content = payload.content
+      if (payload.type !== undefined) body.type = payload.type
+      if (payload.tags !== undefined) body.tags = payload.tags
+      if (payload.projectId !== undefined) body.project_id = payload.projectId
+      if (payload.scope !== undefined) body.scope = payload.scope
+      if (payload.sourceType !== undefined) body.source_type = payload.sourceType
+      if (payload.sourceId !== undefined) body.source_id = payload.sourceId
+      if (payload.importance !== undefined) body.importance = payload.importance
+      if (payload.confidence !== undefined) body.confidence = payload.confidence
+      if (payload.summary !== undefined) body.summary = payload.summary
+      if (payload.structuredData !== undefined) {
+        body.structured_data = payload.structuredData
+      }
+      if (payload.metadata !== undefined) body.metadata = payload.metadata
+      if (payload.status !== undefined) body.status = payload.status
+      if (payload.approvalStatus !== undefined) {
+        body.approval_status = payload.approvalStatus
+      }
+      if (payload.expirationAt !== undefined) {
+        body.expiration_at = payload.expirationAt
+      }
+      const data = await fetchApi<unknown>(`/memory/${memoryId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
       })
       return normalizeMemory(data)
     },
     delete: async (memoryId: string): Promise<void> => {
       await fetchApi(`/memory/${memoryId}`, { method: 'DELETE' })
+    },
+    approve: async (memoryId: string): Promise<Memory> => {
+      const data = await fetchApi<unknown>(`/memory/${memoryId}/approve`, {
+        method: 'POST',
+      })
+      return normalizeMemory(data)
+    },
+    reject: async (memoryId: string): Promise<Memory> => {
+      const data = await fetchApi<unknown>(`/memory/${memoryId}/reject`, {
+        method: 'POST',
+      })
+      return normalizeMemory(data)
+    },
+    listPending: async (): Promise<Memory[]> => {
+      const data = await fetchApi<unknown>('/memory/pending')
+      return asArray(data, normalizeMemory)
+    },
+    getContradictions: async (): Promise<MemoryContradiction[]> => {
+      const data = await fetchApi<unknown>('/memory/contradictions')
+      return asArray(data, normalizeMemoryContradiction)
+    },
+    resolveContradiction: async (
+      relationshipId: string,
+      resolution: string,
+      chosenMemoryId?: string
+    ): Promise<{
+      relationship?: MemoryRelationship
+      chosenMemoryId?: string
+      outdatedMemoryId?: string
+    }> => {
+      const data = await fetchApi<unknown>(
+        `/memory/contradictions/${relationshipId}/resolve`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            resolution,
+            chosen_memory_id: chosenMemoryId ?? null,
+          }),
+        }
+      )
+      const r = asRecord(data)
+      return {
+        relationship: r.relationship
+          ? normalizeMemoryRelationship(r.relationship)
+          : undefined,
+        chosenMemoryId:
+          typeof (r.chosenMemoryId ?? r.chosen_memory_id) === 'string'
+            ? str(r.chosenMemoryId ?? r.chosen_memory_id)
+            : undefined,
+        outdatedMemoryId:
+          typeof (r.outdatedMemoryId ?? r.outdated_memory_id) === 'string'
+            ? str(r.outdatedMemoryId ?? r.outdated_memory_id)
+            : undefined,
+      }
+    },
+    consolidate: async (
+      apply = true
+    ): Promise<MemoryConsolidationReport> => {
+      const data = await fetchApi<unknown>('/memory/consolidate', {
+        method: 'POST',
+        body: JSON.stringify({ apply }),
+      })
+      return normalizeMemoryConsolidationReport(data)
+    },
+    getSources: async (memoryId: string): Promise<MemorySource[]> => {
+      const data = await fetchApi<unknown>(`/memory/${memoryId}/sources`)
+      return asArray(data, normalizeMemorySource)
+    },
+    getRelationships: async (
+      memoryId: string
+    ): Promise<MemoryRelationship[]> => {
+      const data = await fetchApi<unknown>(`/memory/${memoryId}/relationships`)
+      return asArray(data, normalizeMemoryRelationship)
+    },
+    getAccessLogs: async (memoryId: string): Promise<MemoryAccessLog[]> => {
+      const data = await fetchApi<unknown>(`/memory/${memoryId}/access-logs`)
+      return asArray(data, normalizeMemoryAccessLog)
+    },
+    getSettings: async (): Promise<MemorySettings> => {
+      const data = await fetchApi<unknown>('/memory/settings')
+      return normalizeMemorySettings(data)
+    },
+    updateSettings: async (
+      payload: MemorySettingsUpdatePayload
+    ): Promise<MemorySettings> => {
+      const body: Record<string, unknown> = {}
+      if (payload.autoCaptureEnabled !== undefined) {
+        body.auto_capture_enabled = payload.autoCaptureEnabled
+      }
+      if (payload.approvalRequired !== undefined) {
+        body.approval_required = payload.approvalRequired
+      }
+      if (payload.approvalImportanceThreshold !== undefined) {
+        body.approval_importance_threshold = payload.approvalImportanceThreshold
+      }
+      if (payload.autoCaptureTypes !== undefined) {
+        body.auto_capture_types = payload.autoCaptureTypes
+      }
+      if (payload.minConfidence !== undefined) {
+        body.min_confidence = payload.minConfidence
+      }
+      if (payload.maxMemoriesPerExtraction !== undefined) {
+        body.max_memories_per_extraction = payload.maxMemoriesPerExtraction
+      }
+      if (payload.retentionDays !== undefined) {
+        body.retention_days = payload.retentionDays
+      }
+      if (payload.consolidationEnabled !== undefined) {
+        body.consolidation_enabled = payload.consolidationEnabled
+      }
+      if (payload.duplicateThreshold !== undefined) {
+        body.duplicate_threshold = payload.duplicateThreshold
+      }
+      if (payload.contradictionThreshold !== undefined) {
+        body.contradiction_threshold = payload.contradictionThreshold
+      }
+      if (payload.contradictionImportanceThreshold !== undefined) {
+        body.contradiction_importance_threshold =
+          payload.contradictionImportanceThreshold
+      }
+      const data = await fetchApi<unknown>('/memory/settings', {
+        method: 'PUT',
+        body: JSON.stringify(body),
+      })
+      return normalizeMemorySettings(data)
+    },
+    exportData: async (
+      includeAccessLogs = false
+    ): Promise<Record<string, unknown>> => {
+      const data = await fetchApi<unknown>(
+        `/memory/export?include_access_logs=${includeAccessLogs ? 'true' : 'false'}`
+      )
+      return asRecord(data) as Record<string, unknown>
+    },
+    syncProject: async (
+      projectId: string,
+      knowledge?: Record<string, unknown>
+    ): Promise<Record<string, unknown>> => {
+      const data = await fetchApi<unknown>(
+        `/memory/projects/${projectId}/sync`,
+        {
+          method: 'POST',
+          body: JSON.stringify(knowledge ? { knowledge } : {}),
+        }
+      )
+      return asRecord(data) as Record<string, unknown>
     },
   },
 

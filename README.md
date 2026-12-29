@@ -20,6 +20,7 @@ The architecture keeps the **Control Plane** (auth, planning, policy, approvals,
 - **Governed tool execution** - Eight built-in tools (filesystem, terminal, Docker, Git, GitHub, browser, database, and web research) behind fail-closed permission policies, single-use approvals, path jailing, SSRF protections, secret redaction, and Docker-isolated sandboxes.
 - **Software Factory** - Turn a product request into a PRD and architecture, a task DAG, worktree-isolated parallel implementation, language-aware test execution, repair loops, QA/review/security gates, and a packaged delivery artifact set.
 - **Durable workflows** - PostgreSQL-backed workflow execution with checkpoints, pause/resume, typed error classification and recovery, crash recovery, and scheduled or event-driven triggers.
+- **Personalised memory and knowledge management** - Persistent personal, episodic, semantic, procedural, and project memories stored in PostgreSQL with pgvector hybrid retrieval; approval-gated inferred memories, verified-only procedural capture, source provenance, duplicate/contradiction consolidation with user resolution, project and task knowledge sync, and a dashboard for browsing, editing, exporting, and auto-capture settings.
 - **Real-time workspace** - Authenticated chat, streaming events, terminal I/O, and notifications in a Next.js dashboard with a command palette, visual workflow editor, Monaco editor, and xterm terminal.
 
 ## Architecture
@@ -33,7 +34,10 @@ flowchart TB
     subgraph Control["Control Plane"]
         API["FastAPI Gateway<br/>Auth · REST · WebSockets"]
         Worker["Worker Runtime<br/>Orchestration · LangGraph · Durable Workflows"]
+        Memory["Memory Manager<br/>Personal · Project · Procedural · pgvector"]
         API --> Worker
+        API --> Memory
+        Worker --> Memory
     end
 
     subgraph Execution["Execution Plane"]
@@ -48,12 +52,13 @@ flowchart TB
         LiteLLM --> Providers
     end
 
-    PG[("PostgreSQL 16<br/>State · Audit · Workflows")]
+    PG[("PostgreSQL 16 + pgvector<br/>State · Audit · Workflows · Memories")]
     Redis[("Redis 7<br/>Cache · Queues")]
 
     Web -->|"HTTPS / WebSocket"| API
     API --> PG
     Worker --> PG
+    Memory --> PG
     Worker --> Tools
     API --> LiteLLM
     Worker --> LiteLLM
@@ -63,7 +68,7 @@ flowchart TB
 
 - **Control Plane:** FastAPI owns authentication, CORS/Origin enforcement, budgets, and API contracts. The worker runtime owns intent classification, planning, LangGraph execution, durable workflow state, and the Software Factory.
 - **Execution Plane:** Approved actions run through the tool registry with scoped permissions. Filesystem and Git operations are path-jailed; browser/research/network actions enforce SSRF protections; terminal and Docker workloads run inside resource-bounded sandboxes.
-- **Model Layer:** LiteLLM proxies requests to configured providers with routing, retries, fallbacks, and Redis caching. PostgreSQL stores durable state, messages, usage, budgets, approval records, and audit logs.
+- **Model Layer:** LiteLLM proxies requests to configured providers with routing, retries, fallbacks, and Redis caching. PostgreSQL with pgvector stores durable state, messages, usage, budgets, approval records, audit logs, and memory embeddings for hybrid semantic/keyword retrieval.
 
 ## Tech Stack
 
@@ -72,7 +77,7 @@ flowchart TB
 | **Workspace** | Next.js 15 (App Router, Turbopack), React 19, TypeScript 5.7, Tailwind CSS 4, Zustand, React Three Fiber, React Flow, Monaco Editor, xterm.js, Recharts, Framer Motion |
 | **API** | FastAPI, Pydantic v2, SQLAlchemy 2 (async), asyncpg, Alembic, Argon2id, WebSockets |
 | **Agents and workflows** | LangGraph, LangChain, Celery, LiteLLM, OpenAI/Anthropic/Gemini/NVIDIA adapters, dynamic specialist runtime, durable workflow engine |
-| **Infrastructure** | PostgreSQL 16.8, Redis 7.4, LiteLLM Proxy v1.113.5, Ollama (optional), Docker Compose |
+| **Infrastructure** | PostgreSQL 16 + pgvector (`pgvector/pgvector:pg16`), Redis 7.4, LiteLLM Proxy v1.113.5, Ollama (optional), Docker Compose |
 | **Quality** | pytest, Ruff, mypy, TypeScript, ESLint, Next.js production build |
 
 ## Repository Structure
@@ -93,7 +98,7 @@ Nexus OS/
 │   ├── evaluations/          # Evaluation suites, graders, benchmark runner
 │   ├── sandbox/              # Docker-backed execution and interactive PTY sessions
 │   ├── tools/                # Tool registry, permissions, redaction, 8 built-in tools
-│   ├── memory/               # Memory data models
+│   ├── memory/               # Memory manager: classification, embedding, retrieval, consolidation, approvals
 │   ├── mcp/                  # MCP configuration models
 │   └── media/                # Media asset models
 ├── infrastructure/
@@ -132,7 +137,7 @@ Review `.env` before starting services. The values in `.env.example` are local-d
 ### 2. Start backing services
 
 ```bash
-# PostgreSQL 16.8, Redis 7.4, and LiteLLM Proxy
+# PostgreSQL 16 with pgvector, Redis 7.4, and LiteLLM Proxy
 pnpm docker:up
 
 # Optional: also start Ollama for local models
@@ -216,7 +221,7 @@ The full Python suite includes API, workflow, evaluation, database, and live Doc
 
 ## Production Deployment
 
-`infrastructure/docker/docker-compose.prod.yml` provisions **backing services only**: PostgreSQL 16.8, Redis 7.4, LiteLLM Proxy, and optional Ollama. It does not build or run the FastAPI API or Next.js web app, and there are no production application container images yet.
+`infrastructure/docker/docker-compose.prod.yml` provisions **backing services only**: PostgreSQL 16 with pgvector, Redis 7.4, LiteLLM Proxy, and optional Ollama. It does not build or run the FastAPI API or Next.js web app, and there are no production application container images yet.
 
 Run the API and web processes on the host (or in your own orchestrator) behind a TLS-terminating reverse proxy. For host-launched processes, include the loopback-only access override:
 
@@ -275,4 +280,4 @@ See [Production Deployment Notes](docs/phase-0/development-environment.md#6-prod
 
 ## Project Status
 
-Nexus OS `v0.1.0` is the first consolidated release, covering Phases 1-6 and full-stack hardening. Active development happens on `develop`; `main` contains release-ready commits. Production Compose currently provisions backing services only, with API and web processes launched on the host as documented above.
+Nexus OS `v0.1.0` is the first consolidated release, covering Phases 1-6 and full-stack hardening. Phase 7 adds the personalised memory and knowledge management system (`develop` branch): PostgreSQL + pgvector persistence, approval-gated extraction, hybrid retrieval, project/task memory sync, consolidation with contradiction resolution, and dashboard/settings controls. Active development happens on `develop`; `main` contains release-ready commits. Production Compose currently provisions backing services only, with API and web processes launched on the host as documented above.

@@ -17,13 +17,15 @@ from packages.model_registry import (
 from packages.provider_adapters import ChatMessage, ModelRequest, ProviderUnavailableError
 
 try:
-    from database.models import Agent, Conversation, Message, User, utc_now
+    from database.models import Agent, Conversation, Message, Project, User, utc_now
+    from services import memory as memory_service
     from services.audit import record_audit_log
     from services.budgets import record_usage
     from services.events import event_bus
     from services.models import model_service
 except ImportError:  # pragma: no cover
-    from apps.api.database.models import Agent, Conversation, Message, User, utc_now
+    from apps.api.database.models import Agent, Conversation, Message, Project, User, utc_now
+    from apps.api.services import memory as memory_service
     from apps.api.services.audit import record_audit_log
     from apps.api.services.budgets import record_usage
     from apps.api.services.events import event_bus
@@ -88,10 +90,36 @@ async def create_chat_turn(
             )
             conv = res.scalar_one_or_none()
 
+    resolved_project_uuid: uuid.UUID | None = conv.project_id if conv is not None else None
+    if project_id:
+        try:
+            candidate_uuid = uuid.UUID(str(project_id))
+        except ValueError:
+            candidate_uuid = None
+        visible_project = (Project.owner_id == user.id) | (Project.owner_id.is_(None))
+        if candidate_uuid is not None:
+            project_row = (
+                await db.execute(
+                    select(Project.id).where(Project.id == candidate_uuid, visible_project)
+                )
+            ).scalar_one_or_none()
+            if project_row is not None:
+                resolved_project_uuid = project_row
+        else:
+            project_row = (
+                await db.execute(
+                    select(Project.id).where(Project.slug == str(project_id), visible_project)
+                )
+            ).scalar_one_or_none()
+            if project_row is not None:
+                resolved_project_uuid = project_row
+    resolved_project_id = str(resolved_project_uuid) if resolved_project_uuid else None
+
     if conv is None:
         derived_title = (title or message_text.strip().splitlines()[0])[:80] or "New Conversation"
         conv = Conversation(
             owner_id=user.id,
+            project_id=resolved_project_uuid,
             title=derived_title,
             default_model_id=model_id,
             default_agent_id=agent_uuid,
@@ -102,6 +130,8 @@ async def create_chat_turn(
         await db.flush()
         history_messages: list[ChatMessage] = []
     else:
+        if resolved_project_uuid is not None and conv.project_id is None:
+            conv.project_id = resolved_project_uuid
         history_messages = [
             ChatMessage(role=m.role, content=m.content)
             for m in conv.messages[-10:]
@@ -121,9 +151,23 @@ async def create_chat_turn(
     db.add(user_msg)
     await db.flush()
 
+    memory_context = ""
+    try:
+        retrieved_memories = await memory_service.build_chat_memory_context(
+            db,
+            owner_id=str(user.id),
+            query=message_text,
+            project_id=resolved_project_id,
+            limit=5,
+        )
+        memory_context = memory_service.format_memory_context(retrieved_memories)
+    except Exception:  # pragma: no cover - memory retrieval must never break chat
+        memory_context = ""
+
     gateway_request = ModelRequest(
         model=model_id or "auto",
         messages=[*history_messages, ChatMessage(role="user", content=message_text)],
+        system_prompt=memory_context or None,
         user=str(user.id),
         request_id=request_id,
     )
@@ -252,6 +296,25 @@ async def create_chat_turn(
             "content": assistant_content,
         },
     )
+
+    turn_messages: list[dict[str, str]] = [
+        {"role": m.role, "content": str(m.content)}
+        for m in history_messages[-4:]
+        if m.role in ("user", "assistant") and m.content
+    ]
+    turn_messages.append({"role": "user", "content": message_text})
+    if provider_status == "ok":
+        turn_messages.append({"role": "assistant", "content": assistant_content})
+    try:
+        await memory_service.extract_conversation_memories(
+            db,
+            owner_id=str(user.id),
+            conversation_id=str(conv.id),
+            messages=turn_messages,
+            project_id=resolved_project_id,
+        )
+    except Exception:  # pragma: no cover - memory extraction must never break chat
+        pass
 
     return {
         "conversation_id": str(conv.id),

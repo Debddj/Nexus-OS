@@ -15,6 +15,7 @@ try:
         Approval,
         Artifact,
         Conversation,
+        Memory,
         Message,
         ModelUsageLog,
         Project,
@@ -31,6 +32,7 @@ except ImportError:  # pragma: no cover
         Approval,
         Artifact,
         Conversation,
+        Memory,
         Message,
         ModelUsageLog,
         Project,
@@ -78,9 +80,17 @@ async def get_metrics_summary(
     ).scalar_one()
     memory_count = (
         await db.execute(
+            select(func.count(Memory.id)).where(
+                (Memory.owner_id == auth.user.id) | (Memory.owner_id.is_(None))
+            )
+        )
+    ).scalar_one()
+    legacy_memory_count = (
+        await db.execute(
             select(func.count(Artifact.id)).where(Artifact.artifact_type == "memory")
         )
     ).scalar_one()
+    memory_count = int(memory_count) + int(legacy_memory_count)
 
     runs_agg = (
         await db.execute(

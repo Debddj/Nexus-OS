@@ -182,18 +182,105 @@ export interface Memory {
   type: MemoryType
   content: string
   summary?: string
-  sourceType: 'conversation' | 'agent' | 'user' | 'system'
+  title?: string
+  excerpt?: string
+  sourceType: string
   sourceId?: string
+  projectId?: string
+  scope: string
+  status: string
+  approvalStatus: string
   importance: number
+  confidence: number
   accessCount: number
   lastAccessedAt?: string
+  expirationAt?: string
   tags: string[]
   metadata: Record<string, unknown>
+  structuredData: Record<string, unknown>
+  sourcesCount?: number
+  score?: number
+  semanticScore?: number
+  keywordScore?: number
+  matchedTerms?: string[]
+  reason?: string
+  sources?: MemorySource[]
+  relationships?: MemoryRelationship[]
+  accessLogs?: MemoryAccessLog[]
   createdAt: string
   updatedAt: string
 }
 
 export type MemoryType = 'semantic' | 'episodic' | 'procedural' | 'project' | 'personal' | 'conversation'
+
+export interface MemorySource {
+  id: string
+  memoryId: string
+  sourceType: string
+  sourceId?: string
+  title?: string
+  excerpt?: string
+  occurredAt?: string
+  metadata: Record<string, unknown>
+  createdAt?: string
+}
+
+export interface MemoryRelationship {
+  id: string
+  sourceMemoryId: string
+  targetMemoryId: string
+  relationshipType: string
+  confidence: number
+  rationale?: string
+  status: string
+  metadata: Record<string, unknown>
+}
+
+export interface MemoryAccessLog {
+  id: string
+  memoryId: string
+  accessType: string
+  query?: string
+  score?: number
+  accessedAt?: string
+}
+
+export interface MemorySettings {
+  autoCaptureEnabled: boolean
+  approvalRequired: boolean
+  approvalImportanceThreshold: number
+  autoCaptureTypes: string[]
+  minConfidence: number
+  maxMemoriesPerExtraction: number
+  retentionDays: number | null
+  consolidationEnabled: boolean
+  duplicateThreshold: number
+  contradictionThreshold: number
+  contradictionImportanceThreshold: number
+}
+
+export interface MemoryContradiction {
+  relationshipId: string
+  sourceMemoryId: string
+  targetMemoryId: string
+  sourceContent: string
+  targetContent: string
+  sourceType: string
+  targetType: string
+  score: number
+  rationale?: string
+  requiresUserResolution: boolean
+  status: string
+}
+
+export interface MemoryConsolidationReport {
+  applied: boolean
+  duplicatesFound: Array<Record<string, unknown>>
+  mergedIds: string[]
+  contradictions: MemoryContradiction[]
+  relationshipsCreated: Array<Record<string, unknown>>
+  outdatedIds: string[]
+}
 
 export interface KnowledgeNode {
   id: string

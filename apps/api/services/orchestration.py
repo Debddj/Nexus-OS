@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -30,6 +31,7 @@ try:
         ToolExecution,
         User,
     )
+    from services import memory as memory_service
     from services.audit import record_audit_log
     from services.events import event_bus
     from services.tools import tool_service
@@ -47,6 +49,7 @@ except ImportError:  # pragma: no cover
         ToolExecution,
         User,
     )
+    from apps.api.services import memory as memory_service
     from apps.api.services.audit import record_audit_log
     from apps.api.services.events import event_bus
     from apps.api.services.tools import tool_service
@@ -277,9 +280,25 @@ def _build_db_context_provider(db: AsyncSession, user: User):
             )
         ).scalars().all()
 
+        curated_memories: list[dict[str, Any]] = []
+        try:
+            resolved_project_id = (
+                str(proj_dict.get("id")) if proj_dict and proj_dict.get("id") else project_id
+            )
+            curated_memories = await memory_service.retrieve_memory_context(
+                db,
+                owner_id=str(user.id),
+                query=_user_request,
+                project_id=resolved_project_id,
+                limit=5,
+                record_access=False,
+            )
+        except Exception:  # pragma: no cover - memory retrieval must never break orchestration
+            curated_memories = []
+
         return {
             "conversation": conv_msgs,
-            "memories": [],
+            "memories": curated_memories,
             "project": proj_dict,
             "recent_executions": [
                 {
@@ -306,6 +325,49 @@ def _build_db_context_provider(db: AsyncSession, user: User):
         }
 
     return _provide
+
+
+async def _ingest_orchestration_task_memories(
+    db: AsyncSession, user: User, state: NexusState
+) -> None:
+    """Persist task outcomes (progress/errors) from an orchestration run as memories."""
+    completed = [item for item in state.completed_tasks if isinstance(item, Mapping)]
+    failed = [item for item in state.failed_tasks if isinstance(item, Mapping)]
+    entries = [(True, item) for item in completed[-5:]] + [(False, item) for item in failed[-5:]]
+    if not entries:
+        return
+    resolved_project_id: str | None = None
+    if state.project_id:
+        try:
+            project = await memory_service.get_visible_project(
+                db, owner_id=str(user.id), project_id=state.project_id
+            )
+            resolved_project_id = str(project.id) if project is not None else state.project_id
+        except Exception:  # pragma: no cover
+            resolved_project_id = state.project_id
+    for succeeded, raw_task in entries:
+        task_payload: dict[str, Any] = dict(raw_task)
+        task_payload.setdefault("task_id", task_payload.get("id") or state.request_id)
+        if not task_payload.get("title"):
+            task_payload["title"] = (state.user_request or "")[:80]
+        current_status = str(task_payload.get("status") or "").lower()
+        if succeeded:
+            if current_status not in {"completed", "done", "success"}:
+                task_payload["status"] = "completed"
+        else:
+            if current_status not in {"failed", "blocked", "cancelled"}:
+                task_payload["status"] = "failed"
+            if not task_payload.get("error"):
+                task_payload["error"] = state.error or "Orchestration task failed"
+        try:
+            await memory_service.extract_task_memories(
+                db,
+                owner_id=str(user.id),
+                task=task_payload,
+                project_id=resolved_project_id,
+            )
+        except Exception:  # pragma: no cover - memory extraction must never break orchestration
+            continue
 
 
 async def _emit_orchestration_event(
@@ -416,6 +478,7 @@ async def start_orchestration_run(
         max_token_budget=max_token_budget,
         metadata=metadata,
     )
+    await _ingest_orchestration_task_memories(db, user, state)
     await record_audit_log(
         db,
         action="orchestration.run",
@@ -453,6 +516,7 @@ async def resume_orchestration_run(
 
     ci = _build_intelligence(db, user)
     state = await ci.resume_thread(thread_id, resume_payload)
+    await _ingest_orchestration_task_memories(db, user, state)
     if state.approval_id and state.approval_status in ("approved", "rejected"):
         try:
             approval_uuid = uuid.UUID(state.approval_id)

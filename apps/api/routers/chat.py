@@ -67,6 +67,7 @@ async def chat_completion(
             conversation_id=request.conversation_id,
             agent_ref=request.agent_id,
             title=request.title,
+            project_id=request.project_id,
         )
     except ChatBudgetExceededError as exc:
         raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=str(exc)) from exc

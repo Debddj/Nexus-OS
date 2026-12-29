@@ -31,6 +31,11 @@ from database import (
     EvaluationOutcome,
     Execution,
     FactoryRun,
+    Memory,
+    MemoryAccessLog,
+    MemoryEmbedding,
+    MemoryRelationship,
+    MemorySource,
     Message,
     ModelBenchmark,
     ModelRecord,
@@ -119,6 +124,14 @@ PHASE6_5_TABLES = {
     "background_workers",
 }
 
+PHASE7_TABLES = {
+    "memories",
+    "memory_embeddings",
+    "memory_sources",
+    "memory_relationships",
+    "memory_access_logs",
+}
+
 EXPECTED_TABLES = (
     PHASE1_TABLES
     | PHASE2_TABLES
@@ -127,6 +140,7 @@ EXPECTED_TABLES = (
     | PHASE5_TABLES
     | PHASE6_TABLES
     | PHASE6_5_TABLES
+    | PHASE7_TABLES
 )
 
 ALL_MODELS = [
@@ -167,6 +181,11 @@ ALL_MODELS = [
     AgentMessageReceipt,
     BackgroundJobRecord,
     BackgroundWorkerRecord,
+    Memory,
+    MemoryEmbedding,
+    MemorySource,
+    MemoryRelationship,
+    MemoryAccessLog,
 ]
 
 
@@ -690,6 +709,70 @@ async def test_crud_all_13_models_with_utc_timestamps_and_uuids(tmp_path: Path) 
                 status="online",
                 scope="jobs",
             )
+            memory = Memory(
+                owner_id=user.id,
+                content="User prefers tabs over spaces",
+                summary="User prefers tabs over spaces",
+                memory_type="personal",
+                source_type="user",
+                source_id="conv_db_test_001",
+                project_id="PRJ-DB",
+                tags_json=["personal", "preference"],
+                structured_data={"kind": "preference"},
+                metadata_json={"reason": "explicit"},
+                importance=0.8,
+                confidence=0.9,
+                approval_status="approved",
+                access_count=0,
+                search_text="user prefers tabs over spaces",
+                status="active",
+                scope="personal",
+            )
+            s.add(memory)
+            await s.flush()
+            memory_embedding = MemoryEmbedding(
+                owner_id=user.id,
+                memory_id=memory.id,
+                model="nexus-hash-v1",
+                dimensions=256,
+                embedding_json=[0.1] * 256,
+                status="active",
+                scope="memory",
+            )
+            memory_source = MemorySource(
+                owner_id=user.id,
+                memory_id=memory.id,
+                source_type="conversation",
+                source_id="conv_db_test_001",
+                title="Conversation source",
+                excerpt="User prefers tabs over spaces",
+                occurred_at=now,
+                metadata_json={"reason": "explicit"},
+                status="active",
+                scope="memory",
+            )
+            memory_relationship = MemoryRelationship(
+                owner_id=user.id,
+                source_memory_id=memory.id,
+                target_memory_id=memory.id,
+                relationship_type="related_to",
+                confidence=0.8,
+                rationale="Self reference fixture",
+                metadata_json={},
+                status="active",
+                scope="memory",
+            )
+            memory_access_log = MemoryAccessLog(
+                owner_id=user.id,
+                memory_id=memory.id,
+                access_type="retrieve",
+                query="tabs",
+                score=0.9,
+                context_json={"reason": "hybrid"},
+                accessed_at=now,
+                status="logged",
+                scope="memory",
+            )
             s.add_all(
                 [
                     artifact,
@@ -719,6 +802,10 @@ async def test_crud_all_13_models_with_utc_timestamps_and_uuids(tmp_path: Path) 
                     message_receipt,
                     background_job,
                     background_worker,
+                    memory_embedding,
+                    memory_source,
+                    memory_relationship,
+                    memory_access_log,
                 ]
             )
 
@@ -763,6 +850,24 @@ def test_alembic_upgrade_and_downgrade_sqlite(tmp_path: Path, monkeypatch: pytes
     try:
         inspector = inspect(sync_engine)
         assert EXPECTED_TABLES.issubset(set(inspector.get_table_names()))
+    finally:
+        sync_engine.dispose()
+
+    command.downgrade(alembic_cfg, "0007_phase6_5_reliability")
+
+    sync_engine = create_engine(sync_url)
+    try:
+        inspector = inspect(sync_engine)
+        tables_after_p7_downgrade = set(inspector.get_table_names()) - {"alembic_version"}
+        assert tables_after_p7_downgrade == (
+            PHASE1_TABLES
+            | PHASE2_TABLES
+            | PHASE3_TABLES
+            | PHASE4_TABLES
+            | PHASE5_TABLES
+            | PHASE6_TABLES
+            | PHASE6_5_TABLES
+        )
     finally:
         sync_engine.dispose()
 
